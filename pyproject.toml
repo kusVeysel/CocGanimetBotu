@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cocganimetbotu"
+version = "0.1.0"
+description = "Clash of Clans icin Sinsi Goblin ile otonom ganimet sistemi"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.0",
+    "opencv-python>=4.10",
+    "av>=14",
+    "adbutils>=2.8",
+    "pydantic>=2.7",
+    "pyyaml>=6.0",
+    "typer>=0.12",
+    "loguru>=0.7",
+    "rich>=13",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+cocganimetbotu = "cocganimetbotu.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = [
+    "device: gercek cihaz/emulator gerektirir (varsayilan olarak atlanir, --device ile calisir)",
+]

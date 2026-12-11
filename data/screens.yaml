@@ -1,0 +1,56 @@
+# Ekran tanima kurallari. Cipa adlari data/ui_registry.yaml'daki sablonlardir.
+#   all_of: hepsi gorunmeli   any_of: en az biri gorunmeli   none_of: hicbiri gorunmemeli
+#   priority: birden fazla ekran eslesirse buyuk olan kazanir (ustte acilan paneller daha yuksek).
+# Hicbir kural eslesmezse ekran "unknown" olur ve kurtarma merdiveni devreye girer.
+screens:
+  supercell_logo:
+    all_of: [boot.supercell_logo]
+  loading:
+    all_of: [boot.loading_text]
+  home:
+    all_of: [home.attack_button, home.build_button]
+  attack_menu:
+    all_of: [attack.multiplayer_tab, attack.army_button]
+    priority: 10
+  army_panel:
+    all_of: [common.close_x]
+    any_of: [army.my_army_tab, army.saved_sets_tab]
+    priority: 20
+  army_attack:                 # ayni panel, "Eslesme Bul" ile acildiginda yesil "Saldir!" dugmesi var
+    all_of: [common.close_x, army.start_attack_button]
+    priority: 25
+  searching:
+    all_of: [search.clouds_text]
+    priority: 5
+  scouting:
+    all_of: [scout.next_button, battle.end_button]
+    priority: 10
+  battle:                      # birlik birakilinca "Savasi Bitir" yerine "Teslim Ol" gelir
+    all_of: [battle.damage_label]
+    any_of: [battle.end_button, battle.surrender_button]
+    priority: 10
+  surrender_confirm:            # "Teslim olalim mi?" ya da (yildiz alindiysa) "Savasi bitirelim mi?"
+    all_of: [dialog.ok_button]
+    any_of: [dialog.surrender_title, dialog.end_title]
+    priority: 30
+  battle_result:
+    all_of: [result.return_home, result.loot_label]
+    priority: 20
+  reward_chest:                # saldiridan sonra cikan "Dokun!" odul sandigi (4 dokunusta acilir)
+    any_of: [reward.tap_label, reward.pancakes]
+    priority: 15
+  reward_item:                 # sandiktan cikan odul: "Devam et"
+    all_of: [reward.continue_button]
+    priority: 20
+  play_update:
+    all_of: [play.update_title]
+    priority: 30
+  play_downloading:
+    all_of: [play.download_logo]
+    priority: 30
+  ld_ad:
+    all_of: [ld.ad_topup_button]
+    priority: 40       # reklam her seyin ustune acilir
+  connection_lost:             # "Baglanti koptu ... TEKRAR DENE" (arkada koy gorunur; home'dan once gelmeli)
+    all_of: [dialog.connection_lost]
+    priority: 35
