@@ -30,13 +30,23 @@ LDPlayer 9 emülatöründe, TH17 hesapta canlı çalışıyor.
 
 ## Bot çalışırken: videolar ve ekran görüntüleri
 
-Videolar `docs/media/` klasöründe; açmak için adına tıklayın.
+Aşağıdaki hareketli önizlemeler videoların küçültülmüş hâlleri (saniyede 8 kare). Tam kaliteli videoyu indirmek için
+başlıktaki bağlantıya tıklayın. Bütün dosyalar `docs/media/` klasöründe.
 
-| Video | Süre | Ne görünüyor |
-|---|---|---|
-| [1. Başlatma](docs/media/01-baslatma.mp4) | 9 sn | `cocganimetbotu farm` verilir; bot savaş menüsüne gider, rakip arar ve keşif ekranına gelir |
-| [2. Saldırı](docs/media/02-saldiri.mp4) | 33 sn | Goblinler dört kenara bırakılır. Ganimet değişmeyince bot teslim olur ve sonuç ekranına geçer |
-| [3. Köye dönüş ve yeni saldırı](docs/media/03-koye-donus-ve-yeni-saldiri.mp4) | 11 sn | Sonuç ekranında kazanç okunur, "Eve Dön" denir ve hemen yeni arama başlar |
+**1. Başlatma** (9 sn): `cocganimetbotu farm` verilir; bot savaş menüsüne gider, rakip arar ve keşif ekranına gelir.
+[Tam video (mp4)](docs/media/01-baslatma.mp4)
+
+<img src="docs/media/01-baslatma.webp" alt="Botun başlatılması" width="560">
+
+**2. Saldırı** (33 sn): Goblinler dört kenara bırakılır. Ganimet değişmeyince bot teslim olur ve sonuç ekranına geçer.
+[Tam video (mp4)](docs/media/02-saldiri.mp4)
+
+<img src="docs/media/02-saldiri.webp" alt="Sinsi Goblin saldırısı" width="560">
+
+**3. Köye dönüş ve yeni saldırı** (11 sn): Sonuç ekranında kazanç okunur, "Eve Dön" denir ve hemen yeni arama başlar.
+[Tam video (mp4)](docs/media/03-koye-donus-ve-yeni-saldiri.mp4)
+
+<img src="docs/media/03-koye-donus-ve-yeni-saldiri.webp" alt="Köye dönüş ve yeni saldırı" width="560">
 
 **Terminal çıktısı:** Solda tek saldırılık ilk koşu, sağda 5 saldırılık bir koşunun sonu. Her saldırı satırında o
 saldırının kazancı ve toplam yazar; koşu Ctrl+C ile bitince özet tablosu çıkar.
@@ -260,7 +270,7 @@ CocGanimetBotu/
 ├── assets/                 GÖRSELLER: düğme şablonları, rakam örnekleri, scrcpy sunucusu
 ├── src/cocganimetbotu/     KAYNAK KOD: botun bütün mantığı
 ├── tests/                  OTOMATİK TESTLER ve gerçek ekran görüntüleri
-├── docs/media/             README'deki videolar ve ekran görüntüleri
+├── docs/media/             README'deki videolar (mp4 + hareketli webp önizleme) ve ekran görüntüleri
 │
 ├── runs/                   (gerektiğinde) ELLE ALINAN ekran görüntüleri ve kayıtlar: `screenshot`, `record` (git dışı)
 └── .venv/                  Python sanal ortamı (git dışı; `python -m venv .venv` oluşturur)
