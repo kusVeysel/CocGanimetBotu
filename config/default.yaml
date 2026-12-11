@@ -1,0 +1,75 @@
+# CocGanimetBotu varsayilan ayarlari.
+# Kendi makinene ozel degisiklikleri config/local.yaml dosyasina yaz (git'e girmez);
+# o dosya bu dosyanin ustune birlestirilir.
+
+device:
+  kind: adb                      # adb | fake
+  emulator: ldplayer             # ldplayer | none
+  serial: auto                   # auto: LDPlayer indeksinden bulunur (emulator-5554 ...)
+  adb_path: auto                 # auto: LDPlayer'in adb.exe'si, yoksa PATH
+  reference_resolution: [1280, 720]
+  capture: scrcpy                # scrcpy | screencap
+  input: scrcpy                  # scrcpy | adb
+  tap_jitter: 0.004              # normalize yaricap (1280 genislikte ~5 px)
+  fake_scenario: null            # kind=fake icin senaryo dosyasi
+
+ldplayer:
+  install_dir: C:\LDPlayer\LDPlayer9
+  index: 0
+  boot_timeout_s: 180
+
+scrcpy:
+  version: "5.0.1"
+  server_path: assets/bin/scrcpy-server-v5.0.1
+  sha256: 764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536
+  max_fps: 60
+  video_bit_rate: 8000000
+  max_size: 0                    # 0: yerel cozunurluk
+  video_encoder: null            # null: cihazin varsayilani
+  connect_timeout_s: 10.0
+
+game:
+  package: com.supercell.clashofclans
+
+paths:
+  runs_dir: runs                 # yalnizca elle alinan ekran goruntuleri/kayitlar (screenshot, record)
+  templates_dir: assets/templates
+  ui_registry: data/ui_registry.yaml
+  screens: data/screens.yaml
+
+bot:
+  # Botun dokunabilecegi cipalar (data/ui_registry.yaml). Menu ac/kapat + arama + saldiri akisi.
+  # Kullanici onayi: 2026-11-30 (arama, saldiri, kalkan bozulmasi kabul). Toplama, yukseltme,
+  # satin alma, "Kaydol!" (kupali savas) ve elmasli dugmeler bilerek listede yok.
+  tap_allowlist:
+    - home.attack_button
+    - attack.army_button
+    - common.close_x
+    - attack.find_match
+    - army.start_attack_button
+    - scout.next_button
+    - battle.end_button
+    - battle.surrender_button
+    - dialog.ok_button
+    - result.return_home
+    - reward.chest              # odul sandigina dokunma (2026-11-30 kullanici izni)
+    - reward.continue_button
+    - dialog.retry_button       # "Baglanti koptu" penceresinde TEKRAR DENE (2026-11-30 kullanici izni; tek dokunus)
+  poll_interval_s: 0.25
+  transition_timeout_s: 6.0
+  boot_timeout_s: 120
+  unknown_grace_s: 4.0
+  max_back_presses: 2
+  max_app_restarts: 2
+
+attack:
+  min_gold_elixir: 1000000       # kullanici secimi: altin+iksir >= 1M
+  min_dark: 0
+  max_next: 60
+  min_gold_reserve: 100000       # her arama/Ileri 1700 altin
+  min_read_confidence: 0.75
+  end_when_no_change_s: 6        # olcum: 20 -> 8 sn (36 saldiri, +%23/saat); 8 -> 6 sn (84 savas izi, kacan ganimet %0)
+  end_when_looted_frac: 0.03
+  max_battle_s: 185
+  stop_when_full_attacks: 2      # calinan altin ve iksir art arda bu kadar saldiri koye eklenmiyorsa (depolar dolu) dur
+  deploy_press_ms: 25            # goblin birakma dokunusu basili kalma suresi (menu dugmeleri 40-90 ms)

@@ -1,0 +1,332 @@
+version: 1
+templates:
+  army.my_army_tab:
+    file: assets/templates/default/army.my_army_tab.png
+    roi:
+    - 0.12625
+    - 0.04222
+    - 0.37844
+    - 0.16333
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  army.saved_sets_tab:
+    file: assets/templates/default/army.saved_sets_tab.png
+    roi:
+    - 0.38406
+    - 0.04222
+    - 0.65969
+    - 0.16056
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  army.start_attack_button:
+    file: assets/templates/default/army.start_attack_button.png
+    roi:
+    - 0.76219
+    - 0.82833
+    - 1.0
+    - 0.95222
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  attack.army_button:
+    file: assets/templates/default/attack.army_button.png
+    roi:
+    - 0.0
+    - 0.87556
+    - 0.16594
+    - 1.0
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  attack.find_match:
+    file: assets/templates/default/attack.find_match.png
+    roi:
+    - 0.01688
+    - 0.66028
+    - 0.29172
+    - 0.76889
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  attack.multiplayer_tab:
+    file: assets/templates/default/attack.multiplayer_tab.png
+    roi:
+    - 0.0
+    - 0.02
+    - 0.21438
+    - 0.14667
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  battle.damage_label:
+    file: assets/templates/default/battle.damage_label.png
+    roi:
+    - 0.82625
+    - 0.65889
+    - 1.0
+    - 0.755
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  battle.end_button:
+    file: assets/templates/default/battle.end_button.png
+    roi:
+    - 0.0
+    - 0.66
+    - 0.2
+    - 0.84
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  battle.surrender_button:
+    file: assets/templates/default/battle.surrender_button.png
+    roi:
+    - 0.0
+    - 0.66
+    - 0.2
+    - 0.84
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  boot.loading_text:
+    file: assets/templates/default/boot.loading_text.png
+    roi:
+    - 0.41219
+    - 0.80056
+    - 0.58937
+    - 0.89389
+    threshold: 0.75
+    source_resolution:
+    - 1280
+    - 720
+  boot.supercell_logo:
+    file: assets/templates/default/boot.supercell_logo.png
+    roi:
+    - 0.36062
+    - 0.30889
+    - 0.63938
+    - 0.69111
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  common.close_x:
+    file: assets/templates/default/common.close_x.png
+    roi:
+    - 0.55
+    - 0.0
+    - 1.0
+    - 0.35
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  dialog.ok_button:
+    file: assets/templates/default/dialog.ok_button.png
+    roi:
+    - 0.35
+    - 0.45
+    - 0.85
+    - 0.82
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  dialog.end_title:
+    file: assets/templates/default/dialog.end_title.png
+    roi:
+    - 0.30
+    - 0.22
+    - 0.70
+    - 0.40
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  reward.tap_label:
+    file: assets/templates/default/reward.tap_label.png
+    roi:
+    - 0.4
+    - 0.13
+    - 0.57
+    - 0.28
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  reward.pancakes:
+    file: assets/templates/default/reward.pancakes.png
+    roi:
+    - 0.0
+    - 0.48
+    - 0.25
+    - 0.78
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  reward.continue_button:
+    file: assets/templates/default/reward.continue_button.png
+    roi:
+    - 0.36
+    - 0.76
+    - 0.64
+    - 0.95
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  dialog.surrender_title:
+    file: assets/templates/default/dialog.surrender_title.png
+    roi:
+    - 0.34031
+    - 0.245
+    - 0.66281
+    - 0.36889
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  home.attack_button:
+    file: assets/templates/default/home.attack_button.png
+    roi:
+    - 0.0
+    - 0.80611
+    - 0.14563
+    - 1.0
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  home.build_button:
+    file: assets/templates/default/home.build_button.png
+    roi:
+    - 0.85437
+    - 0.78111
+    - 1.0
+    - 1.0
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  ld.ad_topup_button:
+    file: assets/templates/default/ld.ad_topup_button.png
+    roi:
+    - 0.3575
+    - 0.76444
+    - 0.6425
+    - 0.90222
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  play.download_logo:
+    file: assets/templates/default/play.download_logo.png
+    roi:
+    - 0.38875
+    - 0.85333
+    - 0.61125
+    - 0.98278
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  play.update_title:
+    file: assets/templates/default/play.update_title.png
+    roi:
+    - 0.17938
+    - 0.11722
+    - 0.39875
+    - 0.22722
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  result.loot_label:
+    file: assets/templates/default/result.loot_label.png
+    roi:
+    - 0.43875
+    - 0.36722
+    - 0.56594
+    - 0.455
+    threshold: 0.75
+    source_resolution:
+    - 1280
+    - 720
+  result.return_home:
+    file: assets/templates/default/result.return_home.png
+    roi:
+    - 0.40906
+    - 0.78667
+    - 0.59406
+    - 0.93
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  scout.loot_label:
+    file: assets/templates/default/scout.loot_label.png
+    roi:
+    - 0.02
+    - 0.06167
+    - 0.17531
+    - 0.14944
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  scout.next_button:
+    file: assets/templates/default/scout.next_button.png
+    roi:
+    - 0.80594
+    - 0.62278
+    - 1.0
+    - 0.75222
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  search.clouds_text:
+    file: assets/templates/default/search.clouds_text.png
+    roi:
+    - 0.35906
+    - 0.495
+    - 0.64094
+    - 0.60222
+    threshold: 0.75
+    source_resolution:
+    - 1280
+    - 720
+  dialog.connection_lost:
+    file: assets/templates/default/dialog.connection_lost.png
+    roi:
+    - 0.23719
+    - 0.35056
+    - 0.45813
+    - 0.45778
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  dialog.retry_button:
+    file: assets/templates/default/dialog.retry_button.png
+    roi:
+    - 0.23563
+    - 0.55889
+    - 0.41438
+    - 0.65778
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
