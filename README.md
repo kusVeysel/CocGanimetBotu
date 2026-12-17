@@ -33,6 +33,9 @@ LDPlayer 9 emülatöründe, TH17 hesapta canlı çalışıyor.
 Aşağıdaki hareketli önizlemeler videoların küçültülmüş hâlleri (saniyede 8 kare). Tam kaliteli videoyu indirmek için
 başlıktaki bağlantıya tıklayın. Bütün dosyalar `docs/media/` klasöründe.
 
+> [!NOTE]
+> Videolarda ve önizlemelerde oyuncu adları, klan adları ve haritadaki klan etiketleri pikselleştirilerek gizlendi.
+
 **1. Başlatma** (9 sn): `cocganimetbotu farm` verilir; bot savaş menüsüne gider, rakip arar ve keşif ekranına gelir.
 [Tam video (mp4)](docs/media/01-baslatma.mp4)
 
