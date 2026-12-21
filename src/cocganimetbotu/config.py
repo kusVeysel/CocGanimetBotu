@@ -86,6 +86,22 @@ class AttackConfig(_Strict):
     deploy_press_ms: float = Field(25.0, ge=5)        # goblin birakma dokunusunun basili kalma suresi
 
 
+class AccountsConfig(_Strict):
+    """Oyun ici hesap degistirme (orchestration/accounts.py).
+
+    Koydeki altin VEYA iksir `switch_at`e ulasinca siradaki hesaba gecilir; girilen hesap da doluysa yine gecilir.
+    Butun hesaplar doluysa not birakilip bot durdurulur.
+
+    Hesaplar ayarlara yazilmaz: bot acilista Supercell ID listesini kendisi gezer, her satirin ad goruntusunu
+    `store` klasorune (git'e girmez) hesap1.png, hesap2.png... olarak kaydeder ve hesaplari bu goruntulerle tanir.
+    """
+
+    enabled: bool = False
+    switch_at: int = Field(20_000_000, ge=1)
+    switch_on_storage_full: bool = True   # "depolar dolu" (ganimet koye eklenmiyor) da hesap degistirir
+    store: Path = Path("hesaplar")        # bulunan hesaplarin ad goruntuleri (kisisel bilgi: .gitignore'da)
+
+
 class AppConfig(_Strict):
     device: DeviceConfig = DeviceConfig()
     ldplayer: LDPlayerConfig = LDPlayerConfig()
@@ -94,6 +110,7 @@ class AppConfig(_Strict):
     paths: PathsConfig = PathsConfig()
     bot: BotConfig = BotConfig()
     attack: AttackConfig = AttackConfig()
+    accounts: AccountsConfig = AccountsConfig()
 
     def resolve(self, path: Path) -> Path:
         """Goreli yollari proje kokune gore cozer."""

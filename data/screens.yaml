@@ -54,3 +54,20 @@ screens:
   connection_lost:             # "Baglanti koptu ... TEKRAR DENE" (arkada koy gorunur; home'dan once gelmeli)
     all_of: [dialog.connection_lost]
     priority: 35
+  # -- hesap degistirme ve koy ustundeki pencereler --
+  popup:                       # kirmizi X'li herhangi bir pencere (etkinlik duyurusu, bina bilgisi, sezon bileti ...)
+    any_of: [popup.close_x, popup.close_x_info]   # iki boy X: duyuru penceresi / bilgi penceresi
+    priority: 3               # koyden (0) ustun; menu ve savas ekranlarindan (5+) asagi
+  profile_popup:               # sol ustteki profile dokununca: sekmeli pencere (son acik sekmede acilir)
+    all_of: [profile.close_x]
+    any_of: [profile.tab_social, profile.tab_inbox]   # secili sekmenin rengi degisir; ikisi birden secili olamaz
+    priority: 31
+  settings:                    # Ayarlar sekmesi: SUPERCELL ID seridi ve mavi degistir dugmesi
+    all_of: [settings.scid_banner]
+    priority: 32
+  welcome_back:                # hesaba girince "Tekrar hos geldin, Sef!" (X yok, Tamam var)
+    all_of: [popup.welcome_title]
+    priority: 33
+  account_list:                # Supercell ID "ID DEGISTIR" listesi (oyunun ustunde tam ekran)
+    all_of: [account_list.logo]
+    priority: 45

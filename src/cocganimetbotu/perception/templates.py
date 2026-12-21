@@ -63,24 +63,52 @@ class TemplateMatcher:
 
     def score(self, frame: np.ndarray, name: str) -> Match:
         """Arama bolgesindeki en iyi eslesmeyi esikten bagimsiz dondurur."""
-        h, w = frame.shape[:2]
-        if (w, h) != self.reference_size:
-            raise ValueError(f"kare {w}x{h}, referans {self.reference_size[0]}x{self.reference_size[1]} olmali")
         entry = self.entry(name)
-        tpl = self._template(name)
-        th, tw = tpl.shape[:2]
-        x1, y1, x2, y2 = Rect.from_list(entry.roi).to_px((w, h))
-        # Arama bolgesi sablondan kucukse sablon boyuna genislet.
-        x2, y2 = max(x2, min(w, x1 + tw)), max(y2, min(h, y1 + th))
-        x1, y1 = min(x1, w - tw), min(y1, h - th)
-        roi = frame[y1:y2, x1:x2]
-        result = cv2.matchTemplate(roi, tpl, cv2.TM_CCOEFF_NORMED)
+        return self.score_image(frame, self._template(name), entry.roi, entry.threshold, name)
+
+    def score_image(
+        self, frame: np.ndarray, tpl: np.ndarray, roi, threshold: float, name: str = "?"
+    ) -> Match:
+        """Kayit defterinde olmayan bir goruntuyu (or. calisirken kesilen hesap adi) arama bolgesinde arar."""
+        result, (x1, y1) = self._result(frame, tpl, roi)
         _, best, _, loc = cv2.minMaxLoc(result)
         if not np.isfinite(best):  # duz renkli bolgelerde NaN olabilir
             best = 0.0
-        mx, my = x1 + loc[0], y1 + loc[1]
+        return self._match(frame, tpl, x1 + loc[0], y1 + loc[1], best, threshold, name)
+
+    def find_all(self, frame: np.ndarray, name: str, min_sep: tuple[int, int] = (40, 20)) -> list[Match]:
+        """Esigi gecen butun eslesmeler (ust uste binmeyenler), yukaridan asagi sirali."""
+        entry = self.entry(name)
+        tpl = self._template(name)
+        result, (x1, y1) = self._result(frame, tpl, entry.roi)
+        result = np.nan_to_num(result, nan=0.0)
+        sx, sy = min_sep
+        out: list[Match] = []
+        while True:
+            _, best, _, (lx, ly) = cv2.minMaxLoc(result)
+            if best < entry.threshold:
+                break
+            out.append(self._match(frame, tpl, x1 + lx, y1 + ly, best, entry.threshold, name))
+            result[max(0, ly - sy):ly + sy, max(0, lx - sx):lx + sx] = -1.0
+        return sorted(out, key=lambda m: m.rect.y1)
+
+    def _result(self, frame: np.ndarray, tpl: np.ndarray, roi) -> tuple[np.ndarray, tuple[int, int]]:
+        h, w = frame.shape[:2]
+        if (w, h) != self.reference_size:
+            raise ValueError(f"kare {w}x{h}, referans {self.reference_size[0]}x{self.reference_size[1]} olmali")
+        th, tw = tpl.shape[:2]
+        x1, y1, x2, y2 = Rect.from_list(roi).to_px((w, h))
+        # Arama bolgesi sablondan kucukse sablon boyuna genislet.
+        x2, y2 = max(x2, min(w, x1 + tw)), max(y2, min(h, y1 + th))
+        x1, y1 = min(x1, w - tw), min(y1, h - th)
+        return cv2.matchTemplate(frame[y1:y2, x1:x2], tpl, cv2.TM_CCOEFF_NORMED), (x1, y1)
+
+    @staticmethod
+    def _match(frame, tpl, mx: int, my: int, score: float, threshold: float, name: str) -> Match:
+        h, w = frame.shape[:2]
+        th, tw = tpl.shape[:2]
         rect = Rect.from_px(mx, my, mx + tw - 1, my + th - 1, (w, h))
-        return Match(name, float(best), rect, entry.threshold)
+        return Match(name, float(score), rect, threshold)
 
     def find(self, frame: np.ndarray, name: str) -> Match | None:
         m = self.score(frame, name)

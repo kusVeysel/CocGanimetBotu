@@ -9,6 +9,8 @@ Basamaklar (README §7.3):
   5. Tanimsiz ekran: oyun on planda degilse baslat; degilse unknown_grace kadar bekle,
      sonra BACK (en fazla max_back_presses), sonra uygulamayi yeniden baslat (en fazla max_app_restarts).
   6. Hala olmadiysa OperatorNeeded.
+  Koy ustundeki pencereler (duyuru, bina bilgisi, "Tekrar hos geldin") ve yarim kalan hesap degistirme ekranlari
+  X ya da "Tamam" ile kapatilir (en fazla MAX_POPUP_CLOSES).
   Baglanti koptu: TEKRAR DENE'ye kurtarma basina bir kez dokunulur; duzelmezse retryable OperatorNeeded
   (FarmBot sogumaya gecer: oyunu kapatir, bekler, yeniden dener).
 """
@@ -24,6 +26,7 @@ CHEST_POINT = (0.489, 0.472)   # sandigin ortasi (1280x720'de 626, 340)
 MAX_CHEST_TAPS = 12            # sandik 4 dokunusta acilir; fazlasi bir terslik demek
 MAX_RETRY_TAPS = 1             # "Baglanti koptu": kurtarma basina bir kez TEKRAR DENE, duzelmezse soguma
 RETRY_WAIT_S = 5.0             # yeniden baglanma / yukleme icin bekleme
+MAX_POPUP_CLOSES = 8           # art arda acilan duyurular icin pay; fazlasi bir terslik demek
 
 
 class Recovery:
@@ -40,10 +43,24 @@ class Recovery:
         self.ctx.device.start_app()
         return restarts + 1
 
+    @staticmethod
+    def _close_anchor(obs: Observation) -> str | None:
+        """Bu ekrani kapatan dugme (X / Tamam); kapatilacak bir pencere degilse None."""
+        s = obs.screen
+        if s == Screen.POPUP:
+            m = obs.cls.matches
+            return max(("popup.close_x", "popup.close_x_info"), key=lambda a: m[a].score)
+        return {
+            Screen.WELCOME_BACK: "popup.welcome_ok",
+            Screen.PROFILE_POPUP: "profile.close_x",
+            Screen.SETTINGS: "profile.close_x",
+            Screen.ACCOUNT_LIST: "account_list.close_x",
+        }.get(s)
+
     def recover(self) -> Observation:
         ctx, cfg = self.ctx, self.ctx.cfg
         ctx.count("recoveries")
-        backs = ad_backs = restarts = chest_taps = retry_taps = 0
+        backs = ad_backs = restarts = chest_taps = retry_taps = closes = 0
         transient_since: float | None = None
         unknown_since: float | None = None
         while True:
@@ -108,6 +125,20 @@ class Recovery:
                 ctx.tap_anchor("reward.continue_button", obs)
                 unknown_since = None
                 ctx.wait(1.5)
+                continue
+
+            close = self._close_anchor(obs)
+            if close is not None:
+                # Koy ustundeki pencereler (duyuru, bina bilgisi, karsilama) ve yarim kalan hesap degistirme ekranlari:
+                # yalnizca X ya da "Tamam" (satin alma / "Hadi!" dugmelerine asla dokunulmaz).
+                if closes >= MAX_POPUP_CLOSES:
+                    raise OperatorNeeded(f"{closes} pencere kapatıldı ama köye dönülemedi ({s.value})", retryable=True)
+                logger.info("{} ekranı kapatılıyor", s.value)
+                ctx.count("popups_closed")
+                ctx.tap_anchor(close, obs)
+                closes += 1
+                unknown_since = None
+                ctx.wait(1.0)
                 continue
 
             # Tanimsiz ekran

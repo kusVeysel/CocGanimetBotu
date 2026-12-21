@@ -257,7 +257,7 @@ def test_farm_bot_stops_when_storages_full(cfg, reader, rects):
     full_home = {"image": str(IMG["home"]), "on_tap": [{"rect": rects["home.attack_button"], "goto": "attack"}]}
     dev, ctx, nav, runner, clock = make(cfg, reader, rects, home_after=full_home)
     res = FarmBot(ctx, reader, cfg.attack, max_attacks=5, runner=runner).run()
-    assert res.stats.attacks == 2 and "depolari dolu" in res.stop_reason
+    assert res.stats.attacks == 2 and "depoları dolu" in res.stop_reason
     assert res.stats.history[-1].storage_full == ["gold", "elixir"]
 
 

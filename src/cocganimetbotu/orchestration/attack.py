@@ -39,6 +39,18 @@ class StopFarming(Exception):
     """Saldiri dongusu guvenle devam edemez (or. altin rezervi bitti)."""
 
 
+class AccountExhausted(StopFarming):
+    """Bu hesapla devam edilemez (depolar dolu, altin rezervi bitti, goblin birakilamiyor).
+
+    Hesap degistirme aciksa FarmBot siradaki hesaba gecer; kapaliysa StopFarming gibi bot durur.
+    kind: storage_full | gold_reserve | deploy
+    """
+
+    def __init__(self, message: str, kind: str) -> None:
+        super().__init__(message)
+        self.kind = kind
+
+
 @dataclass
 class AttackRecord:
     started: str
@@ -154,6 +166,16 @@ class AttackRunner:
         (g, e, d), n = votes.most_common(1)[0]
         return Loot(g, e, d, n / frames)
 
+    def home_resources(self) -> Loot:
+        """Koydeki kendi kaynaklarimiz (iki karede ayni okunmali; tutarsizsa guven 0)."""
+        _, own = self._read_stable(read_own_resources)
+        return own
+
+    def reset_account(self) -> None:
+        """Hesap degisince hesaba ozgu sayaclar sifirlanir (toplam kazanc korunur)."""
+        self.stats.full_streak = 0
+        self._deploy_failures = 0
+
     # -- adimlar ----------------------------------------------------------
 
     def start_search(self) -> ScoutResult:
@@ -219,7 +241,7 @@ class AttackRunner:
                 return scout, searches
             gold = scout.own.gold
             if gold is not None and scout.own.confidence >= 0.7 and gold < self.cfg.min_gold_reserve:
-                raise StopFarming(f"altin rezervi bitti ({gold} < {self.cfg.min_gold_reserve})")
+                raise AccountExhausted(f"altın rezervi bitti ({num(gold)} < {num(self.cfg.min_gold_reserve)})", "gold_reserve")
             if searches >= self.cfg.max_next:
                 raise NavigationError(f"{searches} aramada esigi gecen us bulunamadi")
             scout = self.next_base(scout)
@@ -288,8 +310,8 @@ class AttackRunner:
             logger.warning("saldırı sayılmadı: hiç goblin bırakılamadı ({}/{})", self._deploy_failures,
                            MAX_DEPLOY_FAILURES)
             if self._deploy_failures >= MAX_DEPLOY_FAILURES:
-                raise StopFarming(f"art arda {self._deploy_failures} saldırıda hiç goblin bırakılamadı "
-                                  "(ordu boş ya da ilk kart Sinsi Goblin değil)")
+                raise AccountExhausted(f"art arda {self._deploy_failures} saldırıda hiç goblin bırakılamadı "
+                                       "(ordu boş ya da ilk kart Sinsi Goblin değil)", "deploy")
             return record
         self._deploy_failures = 0
         # Koydeki kaynaklar: saldiri oncesiyle fark = ganimet - arama ucretleri (net).
@@ -310,7 +332,8 @@ class AttackRunner:
         st = self.stats
         st.full_streak = st.full_streak + 1 if record.storage_full == ["gold", "elixir"] else 0
         if st.full_streak >= self.cfg.stop_when_full_attacks > 0:
-            raise StopFarming(f"altin ve iksir depolari dolu ({st.full_streak} saldiridir ganimet eklenmiyor)")
+            raise AccountExhausted(f"altın ve iksir depoları dolu ({st.full_streak} saldırıdır ganimet eklenmiyor)",
+                                   "storage_full")
         return record
 
     @staticmethod

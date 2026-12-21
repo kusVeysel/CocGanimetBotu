@@ -128,8 +128,7 @@ class BotContext:
 
     def tap_anchor(self, anchor: str, obs: Observation | None = None) -> None:
         """Gorunen bir cipaya dokunur. Yalnizca izin listesindeki cipalar kabul edilir."""
-        if anchor not in self.cfg.tap_allowlist:
-            raise TapNotAllowed(f"'{anchor}' dokunma izin listesinde yok (bot.tap_allowlist)")
+        self._check_allowed(anchor)
         obs = obs or self.observe()
         match = obs.cls.matches.get(anchor) or self.classifier.matcher.score(obs.frame, anchor)
         if not match.ok:
@@ -140,11 +139,25 @@ class BotContext:
 
     def tap_point(self, name: str, point: tuple[float, float]) -> None:
         """Sabit bir noktaya dokunur (cipasi olmayan hedefler icin); ad yine izin listesinde olmali."""
-        if name not in self.cfg.tap_allowlist:
-            raise TapNotAllowed(f"'{name}' dokunma izin listesinde yok (bot.tap_allowlist)")
+        self._check_allowed(name)
         logger.debug("dokun: {} @ ({:.3f}, {:.3f})", name, *point)
         self.count("taps")
         self.device.tap(point)
+
+    def drag(self, name: str, path: list[tuple[float, float]], duration_ms: int) -> None:
+        """Izinli bir surukleme (or. liste kaydirma); ad izin listesinde olmali."""
+        self._check_allowed(name)
+        logger.debug("surukle: {} {} -> {}", name, path[0], path[-1])
+        self.count("drags")
+        self.device.drag(path, duration_ms)
+
+    def allowed(self, name: str) -> bool:
+        """Izin listesi: tam ad ya da 'onek.*' deseni (or. account.* -> account.hesap3)."""
+        return any(name == a or (a.endswith(".*") and name.startswith(a[:-1])) for a in self.cfg.tap_allowlist)
+
+    def _check_allowed(self, name: str) -> None:
+        if not self.allowed(name):
+            raise TapNotAllowed(f"'{name}' dokunma izin listesinde yok (bot.tap_allowlist)")
 
     def press(self, key: str) -> None:
         logger.debug("tus: {}", key)

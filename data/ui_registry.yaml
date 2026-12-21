@@ -1,5 +1,49 @@
 version: 1
 templates:
+  account_list.close_x:
+    file: assets/templates/default/account_list.close_x.png
+    roi:
+    - 0.0
+    - 0.0
+    - 0.1
+    - 0.15
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  account_list.logo:
+    file: assets/templates/default/account_list.logo.png
+    roi:
+    - 0.0
+    - 0.38
+    - 0.6
+    - 0.62
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  account_list.other_ids:
+    file: assets/templates/default/account_list.other_ids.png
+    roi:
+    - 0.45
+    - 0.0
+    - 1.0
+    - 1.0
+    threshold: 0.9
+    source_resolution:
+    - 1280
+    - 720
+  account_list.row_label:
+    file: assets/templates/default/account_list.row_label.png
+    roi:
+    - 0.45
+    - 0.0
+    - 1.0
+    - 1.0
+    threshold: 0.9
+    source_resolution:
+    - 1280
+    - 720
   army.my_army_tab:
     file: assets/templates/default/army.my_army_tab.png
     roi:
@@ -132,6 +176,28 @@ templates:
     source_resolution:
     - 1280
     - 720
+  dialog.connection_lost:
+    file: assets/templates/default/dialog.connection_lost.png
+    roi:
+    - 0.23719
+    - 0.35056
+    - 0.45813
+    - 0.45778
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  dialog.end_title:
+    file: assets/templates/default/dialog.end_title.png
+    roi:
+    - 0.3
+    - 0.22
+    - 0.7
+    - 0.4
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
   dialog.ok_button:
     file: assets/templates/default/dialog.ok_button.png
     roi:
@@ -143,47 +209,14 @@ templates:
     source_resolution:
     - 1280
     - 720
-  dialog.end_title:
-    file: assets/templates/default/dialog.end_title.png
+  dialog.retry_button:
+    file: assets/templates/default/dialog.retry_button.png
     roi:
-    - 0.30
-    - 0.22
-    - 0.70
-    - 0.40
-    threshold: 0.8
-    source_resolution:
-    - 1280
-    - 720
-  reward.tap_label:
-    file: assets/templates/default/reward.tap_label.png
-    roi:
-    - 0.4
-    - 0.13
-    - 0.57
-    - 0.28
-    threshold: 0.8
-    source_resolution:
-    - 1280
-    - 720
-  reward.pancakes:
-    file: assets/templates/default/reward.pancakes.png
-    roi:
-    - 0.0
-    - 0.48
-    - 0.25
-    - 0.78
-    threshold: 0.8
-    source_resolution:
-    - 1280
-    - 720
-  reward.continue_button:
-    file: assets/templates/default/reward.continue_button.png
-    roi:
-    - 0.36
-    - 0.76
-    - 0.64
-    - 0.95
-    threshold: 0.8
+    - 0.23563
+    - 0.55889
+    - 0.41438
+    - 0.65778
+    threshold: 0.85
     source_resolution:
     - 1280
     - 720
@@ -253,6 +286,83 @@ templates:
     source_resolution:
     - 1280
     - 720
+  popup.close_x:
+    file: assets/templates/default/popup.close_x.png
+    roi:
+    - 0.55
+    - 0.0
+    - 1.0
+    - 0.4
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  popup.close_x_info:
+    file: assets/templates/default/popup.close_x_info.png
+    roi:
+    - 0.55
+    - 0.0
+    - 1.0
+    - 0.4
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  popup.welcome_ok:
+    file: assets/templates/default/popup.welcome_ok.png
+    roi:
+    - 0.35
+    - 0.65
+    - 0.65
+    - 1.0
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  popup.welcome_title:
+    file: assets/templates/default/popup.welcome_title.png
+    roi:
+    - 0.25
+    - 0.0
+    - 0.75
+    - 0.25
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  profile.close_x:
+    file: assets/templates/default/profile.close_x.png
+    roi:
+    - 0.8
+    - 0.0
+    - 1.0
+    - 0.2
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  profile.tab_inbox:
+    file: assets/templates/default/profile.tab_inbox.png
+    roi:
+    - 0.595
+    - 0.02
+    - 0.74094
+    - 0.14944
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  profile.tab_social:
+    file: assets/templates/default/profile.tab_social.png
+    roi:
+    - 0.47391
+    - 0.03111
+    - 0.61203
+    - 0.13556
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
   result.loot_label:
     file: assets/templates/default/result.loot_label.png
     roi:
@@ -271,6 +381,39 @@ templates:
     - 0.78667
     - 0.59406
     - 0.93
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  reward.continue_button:
+    file: assets/templates/default/reward.continue_button.png
+    roi:
+    - 0.36
+    - 0.76
+    - 0.64
+    - 0.95
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  reward.pancakes:
+    file: assets/templates/default/reward.pancakes.png
+    roi:
+    - 0.0
+    - 0.48
+    - 0.25
+    - 0.78
+    threshold: 0.8
+    source_resolution:
+    - 1280
+    - 720
+  reward.tap_label:
+    file: assets/templates/default/reward.tap_label.png
+    roi:
+    - 0.4
+    - 0.13
+    - 0.57
+    - 0.28
     threshold: 0.8
     source_resolution:
     - 1280
@@ -308,24 +451,24 @@ templates:
     source_resolution:
     - 1280
     - 720
-  dialog.connection_lost:
-    file: assets/templates/default/dialog.connection_lost.png
+  settings.scid_banner:
+    file: assets/templates/default/settings.scid_banner.png
     roi:
-    - 0.23719
-    - 0.35056
-    - 0.45813
-    - 0.45778
+    - 0.15125
+    - 0.12972
+    - 0.37375
+    - 0.25222
     threshold: 0.85
     source_resolution:
     - 1280
     - 720
-  dialog.retry_button:
-    file: assets/templates/default/dialog.retry_button.png
+  settings.switch_button:
+    file: assets/templates/default/settings.switch_button.png
     roi:
-    - 0.23563
-    - 0.55889
-    - 0.41438
-    - 0.65778
+    - 0.6075
+    - 0.12278
+    - 0.71047
+    - 0.25778
     threshold: 0.85
     source_resolution:
     - 1280

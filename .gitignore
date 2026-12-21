@@ -11,3 +11,12 @@ runs/
 assets/bin/
 .claude/settings.local.json
 
+
+# bot notlari (cocganimetbotu farm yazar); klasorun aciklamasi git'te kalir
+notlar/*
+!notlar/README.md
+
+# kisisel bilgi: bot acilista hesap listesinden hesap adlarinin goruntulerini buraya yazar
+hesaplar/
+# hesap adi sablonlari asla depoya girmesin (hesaplar calisirken bulunur)
+assets/templates/*/account.*.png

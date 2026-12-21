@@ -17,6 +17,7 @@ Bir senaryo dosyasi ekranlari ve aralarindaki gecisleri tanimlar:
       scout_1:
         image: scout_1.png
         next: scout_2            # bu ekrandan bir kare alininca gecis
+        on_drag: scout_3         # herhangi bir surukleme (or. liste kaydirma) bu ekrana gecirir
 
 Butun eylemler `actions` listesine kaydedilir; testler bunlari dogrular.
 """
@@ -63,6 +64,7 @@ class FakeScreen(_Strict):
     on_key: dict[str, str] = {}
     after: AfterRule | None = None
     next: str | None = None
+    on_drag: str | None = None
 
 
 class Scenario(_Strict):
@@ -80,6 +82,8 @@ class Scenario(_Strict):
                 targets.add(s.after.goto)
             if s.next:
                 targets.add(s.next)
+            if s.on_drag:
+                targets.add(s.on_drag)
         missing = targets - names
         if missing:
             raise ValueError(f"senaryoda tanimsiz ekran(lar): {sorted(missing)}")
@@ -208,6 +212,9 @@ class FakeDevice:
 
     def drag(self, path: list[NPoint], duration_ms: int) -> None:
         self._record("drag", tuple(path), duration_ms)
+        s = self._screen()
+        if s and s.on_drag:
+            self._go(s.on_drag)
 
     def hold(self, p: NPoint, duration_ms: int) -> None:
         self._record("hold", p, duration_ms)

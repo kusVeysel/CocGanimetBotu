@@ -415,6 +415,34 @@ def goto(
 
 
 @app.command()
+def switch(
+    number: int = typer.Argument(..., min=1, help="Listedeki sırası (1: en üstteki hesap)."),
+) -> None:
+    """Saldırmadan yalnızca hesap değiştirir: önce hesap listesini tarar, sonra o sıradaki hesaba geçer."""
+    from cocganimetbotu.orchestration import NavigationError, OperatorNeeded
+    from cocganimetbotu.orchestration.accounts import ACCOUNT_PREFIX, AccountSwitcher
+    from cocganimetbotu.orchestration.navigator import Navigator
+
+    cfg = _cfg()
+    with _device() as dev:
+        ctx = _bot_context(dev)
+        nav = Navigator(ctx)
+        sw = AccountSwitcher(ctx, nav, nav.recovery, cfg.accounts, store=cfg.resolve(cfg.accounts.store))
+        try:
+            names = sw.discover()
+            typer.echo(f"listede {len(names)} hesap bulundu (ad görüntüleri: {cfg.accounts.store}/)")
+            name = f"{ACCOUNT_PREFIX}{number}"
+            if name not in names:
+                typer.echo(f"listede {number}. hesap yok", err=True)
+                raise typer.Exit(1)
+            obs = sw.switch_to(name)
+        except (NavigationError, OperatorNeeded) as exc:
+            typer.echo(f"başarısız: {exc}", err=True)
+            raise typer.Exit(1) from None
+    typer.echo(f"{name} hesabına geçildi: {obs.cls.screen.value}  istatistik: {ctx.stats}")
+
+
+@app.command()
 def farm(
     attacks: int = typer.Option(0, help="Bu kadar saldırıdan sonra dur (0: sınırsız)."),
     hours: float = typer.Option(0.0, help="Bu kadar saat sonra dur (0: sınırsız)."),
@@ -425,6 +453,7 @@ def farm(
     import time
 
     from cocganimetbotu import console
+    from cocganimetbotu.notes import note, section, setup_notes
     from cocganimetbotu.orchestration import BotContext
     from cocganimetbotu.orchestration.farm import FarmBot
     from cocganimetbotu.perception.digits import DigitReader
@@ -435,21 +464,35 @@ def farm(
     limits = [f"{attacks} saldırı" if attacks else "", f"{hours:g} saat" if hours else ""]
     target = " ya da ".join(x for x in limits if x) or "sınırsız (Ctrl+C ile durur)"
     device = f"LDPlayer #{cfg.ldplayer.index} · {cfg.device.capture} {cfg.scrcpy.max_fps} FPS"
-    console.banner(target, cfg.attack.min_gold_elixir, device)
+    acc = cfg.accounts
+    accounts = (f"açık (hesaplar açılışta listeden bulunur), altın ya da iksir {console.num(acc.switch_at)} "
+                "olunca değişir" if acc.enabled else "kapalı (tek hesap)")
+    console.banner(target, cfg.attack.min_gold_elixir, device, accounts)
+    setup_notes()
+    section("koşu başladı")
+    note("hedef: {} · eşik: {} altın+iksir · hesap değiştirme: {} · cihaz: {}", target,
+         console.num(cfg.attack.min_gold_elixir), accounts, device)
     reader = DigitReader.load(PROJECT_ROOT / "assets" / "digits")
     stop = threading.Event()
     t0 = time.monotonic()
     with _device() as dev:
         ctx = BotContext.from_config(cfg, dev)
         bot = FarmBot(ctx, reader, cfg.attack, max_attacks=attacks or None, max_seconds=hours * 3600 or None,
-                      stop_event=stop)
+                      stop_event=stop, accounts=cfg.accounts, accounts_store=cfg.resolve(acc.store))
         try:
             result = bot.run()
         except KeyboardInterrupt:
             stop.set()
             result = bot.result
             result.stop_reason = "Ctrl+C"
-    console.summary(result, ctx.stats, time.monotonic() - t0)
+    elapsed = time.monotonic() - t0
+    console.summary(result, ctx.stats, elapsed)
+    st = result.stats
+    note("koşu bitti: {} · {} saldırı · +{} altın · +{} iksir · {} hesap değişimi · {} hata · süre {}",
+         result.stop_reason, st.attacks, console.num(st.gold), console.num(st.elixir), result.account_switches,
+         result.errors, console.duration(elapsed))
+    if bot.switcher is not None and bot.switcher.rotation.exhausted:
+        note("hesap durumu: {}", bot.switcher.rotation.summary())
 
 
 def main() -> None:

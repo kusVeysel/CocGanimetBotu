@@ -21,14 +21,16 @@ def duration(seconds: float) -> str:
     return f"{h} sa {m:02d} dk" if h else f"{m} dk {s:02d} sn"
 
 
-def banner(target: str, threshold: int, device: str) -> None:
+def banner(target: str, threshold: int, device: str, accounts: str = "kapalı (tek hesap)") -> None:
     grid = Table.grid(padding=(0, 2))
     grid.add_column(style="dim")
     grid.add_column()
     grid.add_row("Hedef", target)
     grid.add_row("Eşik", f"{num(threshold)} altın+iksir")
     grid.add_row("Ordu", "yalnızca Sinsi Goblin, dört kenara rastgele")
+    grid.add_row("Hesaplar", accounts)
     grid.add_row("Cihaz", device)
+    grid.add_row("Notlar", "notlar/ (uyarı, hata, hesap değişimi)")
     grid.add_row("Durdurmak", "Ctrl+C")
     console.print(Panel(grid, title="[b]CocGanimetBotu[/b] · Sinsi Goblin ganimet botu", title_align="left",
                         border_style="magenta", box=box.ROUNDED, expand=False, padding=(1, 2)))
@@ -56,6 +58,8 @@ def summary(result, stats: dict[str, int], elapsed_s: float) -> None:
     t.add_row("Saatte altın+iksir", f"[b green]{num(per_hour)}[/b green]")
     if hist:
         t.add_row("Ortalama saldırı", f"{avg('seconds'):.0f} sn (yerleştirme {avg('deploy_seconds'):.1f} sn)")
+    if getattr(result, "account_switches", 0):
+        t.add_row("Hesap değişimi", str(result.account_switches))
     t.add_row("Hata / kurtarma", f"{result.errors} / {stats.get('recoveries', 0)}")
     style = "green" if result.errors == 0 else "yellow"
     console.print(Panel(t, title=f"[b]Koşu bitti[/b] · {result.stop_reason}", title_align="left",

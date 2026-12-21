@@ -24,7 +24,13 @@ class Screen(StrEnum):
     BATTLE_RESULT = "battle_result"      # "Kazancin" + "Eve Don"
     REWARD_CHEST = "reward_chest"        # "Dokun!" odul sandigi (kullanici izni: acilabilir)
     REWARD_ITEM = "reward_item"          # sandiktan cikan odul, "Devam et"
-    CONNECTION_LOST = "connection_lost"  # "Baglanti koptu ... TEKRAR DENE" (dokunma izni yok: durup haber verilir)
+    CONNECTION_LOST = "connection_lost"  # "Baglanti koptu ... TEKRAR DENE" (kurtarma basina tek dokunus)
+    # Hesap degistirme (orchestration/accounts.py) ve koy ustunde acilan pencereler
+    PROFILE_POPUP = "profile_popup"      # sol ustteki profil: sekmeli pencere (Profilim ... Ayarlar)
+    SETTINGS = "settings"                # profil penceresinin Ayarlar sekmesi: Supercell ID + degistir dugmesi
+    ACCOUNT_LIST = "account_list"        # Supercell ID "ID DEGISTIR" listesi
+    WELCOME_BACK = "welcome_back"        # hesaba girince: "Tekrar hos geldin, Sef!" + Tamam
+    POPUP = "popup"                      # koyun ustunde kirmizi X'li herhangi bir pencere (etkinlik, bina bilgisi ...)
     # Oyun disi ekranlar (Google Play / LDPlayer)
     PLAY_UPDATE = "play_update"
     PLAY_DOWNLOADING = "play_downloading"

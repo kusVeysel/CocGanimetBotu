@@ -55,6 +55,18 @@ bot:
     - reward.chest              # odul sandigina dokunma (2026-11-30 kullanici izni)
     - reward.continue_button
     - dialog.retry_button       # "Baglanti koptu" penceresinde TEKRAR DENE (2026-11-30 kullanici izni; tek dokunus)
+    # Hesap degistirme (2026-12-21 kullanici istegi): profil -> Ayarlar -> degistir -> listeden hesap.
+    - home.profile_button       # sol ustteki profil (sabit nokta)
+    - profile.settings_tab      # profil penceresinde Ayarlar sekmesi (sabit nokta)
+    - settings.switch_button    # Supercell ID seridindeki mavi degistir dugmesi
+    - account_list.scroll       # hesap listesini kaydirma (surukleme)
+    - account.*                 # listedeki hesap satirlari (bot acilista listeyi gezip kendisi bulur)
+    # Hesaba girince ve koyde acilan pencereleri kapatma: yalnizca X ve "Tamam" (satin alma / "Hadi!" yok).
+    - profile.close_x
+    - account_list.close_x
+    - popup.close_x
+    - popup.close_x_info
+    - popup.welcome_ok
   poll_interval_s: 0.25
   transition_timeout_s: 6.0
   boot_timeout_s: 120
@@ -73,3 +85,11 @@ attack:
   max_battle_s: 185
   stop_when_full_attacks: 2      # calinan altin ve iksir art arda bu kadar saldiri koye eklenmiyorsa (depolar dolu) dur
   deploy_press_ms: 25            # goblin birakma dokunusu basili kalma suresi (menu dugmeleri 40-90 ms)
+
+accounts:
+  enabled: true
+  # Hesaplar buraya yazilmaz: bot acilista profil -> Ayarlar -> degistir listesini gezip hesaplari kendisi bulur,
+  # ad goruntulerini `store` klasorune (git'e girmez) hesap1.png, hesap2.png... olarak kaydeder.
+  switch_at: 20000000            # koyde altin VEYA iksir >= 20M ise siradaki hesaba gec
+  switch_on_storage_full: true   # depolar dolu (calinan ganimet eklenmiyor) da hesap degistirir
+  store: hesaplar

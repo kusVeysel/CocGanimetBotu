@@ -243,6 +243,7 @@ değiştirip ya da ganimeti harcayıp yeniden başlatın.
 | `cocganimetbotu emulator resolution W H [--dpi 240]` | Emülatör çözünürlüğünü değiştirir (emülatör kapalıyken) | Hayır |
 | `cocganimetbotu app start \| stop \| status` | Oyunu başlatır, kapatır, ön plandaki uygulamayı yazar | Hayır |
 | `cocganimetbotu goto home \| attack_menu \| army_panel` | Oyunu o ekrana götürür. Savaştaysa teslim olur | Evet (izinli düğmeler) |
+| `cocganimetbotu switch 2` | Hesap listesini tarar, saldırmadan listedeki 2. hesaba geçer (bkz. 7.11) | Evet (izinli düğmeler) |
 | `cocganimetbotu classify [görüntü...] [--watch sn]` | Hangi ekranda olunduğunu ve çapa skorlarını yazar. `--watch 30`: 30 sn boyunca ekran değişimlerini izler | Hayır |
 | `cocganimetbotu screenshot [-o dosya.png] [--capture scrcpy\|screencap]` | 1280×720 ekran görüntüsü alır → `runs/screenshots/` | Hayır |
 | `cocganimetbotu record [--seconds 60] [--interval 2]` | Ekranı dokunmadan kaydeder (yalnızca değişen kareler) → `runs/recordings/` | Hayır |
@@ -275,6 +276,8 @@ CocGanimetBotu/
 ├── tests/                  OTOMATİK TESTLER ve gerçek ekran görüntüleri
 ├── docs/media/             README'deki videolar (mp4 + hareketli webp önizleme) ve ekran görüntüleri
 │
+├── notlar/                 SİSTEM NOTLARI: her gün bir dosya; uyarı, hata, hesap değişimi, koşu özeti (git dışı)
+├── hesaplar/               KİŞİSEL: açılışta hesap listesinden kesilen hesap adı görüntüleri (git dışı)
 ├── runs/                   (gerektiğinde) ELLE ALINAN ekran görüntüleri ve kayıtlar: `screenshot`, `record` (git dışı)
 └── .venv/                  Python sanal ortamı (git dışı; `python -m venv .venv` oluşturur)
 ```
@@ -285,7 +288,8 @@ Hangi iş için hangi klasör:
 |---|---|
 | Davranışı değiştirmek (eşik, süreler) | `config/` |
 | Oyun güncellenip bir düğme değişince uyarlamak | `data/` ve `assets/templates/` |
-| Ne kazanıldığını görmek | terminal (her saldırı satırı ve koşu sonu tablosu) |
+| Ne kazanıldığını görmek | terminal (her saldırı satırı ve koşu sonu tablosu); özet `notlar/` |
+| Gece ne olduğunu, hangi hesaba geçildiğini görmek | `notlar/YYYY-MM-DD.md` |
 | Bir şeyin neden olduğunu anlamak | terminal; gerekirse `cocganimetbotu -v farm` |
 
 ### 4.2 `src/cocganimetbotu/` — kaynak kod
@@ -552,6 +556,7 @@ stateDiagram-v2
 | `ATTACK` | Bir saldırının tamamı (bkz. [6](#6-bir-saldırının-adım-adım-akışı)) |
 | `RECOVER` | Kurtarma merdiveni (bkz. [7.3](#73-kurtarma-merdiveni)) |
 | `COOLDOWN` | Sunucu bakımı, uzun bağlantı kopması gibi geçici durumlar için: oyunu kapat, 10 dk bekle, baştan aç |
+| `SWITCH` | Sıradaki hesaba geçer (bkz. [7.11](#711-hesap-değiştirme)); hepsi tükendiyse not bırakıp durur |
 | `STOP` | Durma nedenini ve özeti yazar |
 
 Başarılı her saldırı hata ve soğuma sayaçlarını sıfırlar.
@@ -830,6 +835,8 @@ girişimi `TapNotAllowed` hatasıyla botu durdurur.
 | Savaş | Savaşı Bitir (`battle.end_button`), Teslim Ol (`battle.surrender_button`), Tamam (`dialog.ok_button`), Eve Dön (`result.return_home`) |
 | Ödül | Sandık "Dokun!" (`reward.chest`), "Devam et" (`reward.continue_button`) |
 | Bağlantı | "Bağlantı koptu" penceresinde TEKRAR DENE (`dialog.retry_button`, kurtarma başına bir kez) |
+| Hesap değiştirme | Profil (`home.profile_button`), Ayarlar sekmesi (`profile.settings_tab`), değiştir (`settings.switch_button`), listeyi kaydırma (`account_list.scroll`), hesap satırı (`account.*`, yalnızca bot'un listede bulduğu hesaplar) |
+| Pencere kapatma | Kırmızı X (`popup.close_x`, `popup.close_x_info`, `profile.close_x`), liste X'i (`account_list.close_x`), "Tekrar hoş geldin" Tamam (`popup.welcome_ok`) |
 
 Bunlara ek olarak:
 - BACK tuşu kullanılır;
@@ -848,6 +855,38 @@ Saldırmak kalkanı bozar; bu kullanıcı onayıyla kabul edildi.
 - Google Play güncellemesi (bot durur, haber verir).
 
 **Ordu:** yalnızca Sinsi Goblin. Kahraman, büyü, kuşatma makinesi ve klan kalesi kullanılmaz.
+
+### 7.11 Hesap değiştirme
+
+Aynı oyunda birden fazla hesap (Supercell ID) varsa bot, dolan hesaptan sıradakine kendisi geçer
+(`accounts` ayarları, `orchestration/accounts.py`).
+
+**Kural:**
+- Köyde sağ üstteki **altın VEYA iksir ≥ 20M** (`accounts.switch_at`) ise sıradaki hesaba geçilir. Değer her
+  saldırıdan önce, iki karede aynı okununca karara bağlanır; okunamazsa hesap değiştirilmez.
+- Girilen hesap da 20M'nin üstündeyse yine geçilir.
+- Depolar dolu (çalınan ganimet köye eklenmiyor), altın rezervi bitti ya da goblin bırakılamıyorsa o hesap da
+  "tükendi" sayılır ve geçilir (`switch_on_storage_full: false` ise depolar dolunca eskisi gibi durulur).
+- **Bütün hesaplar tükenince** `notlar/`'a hangi hesabın neden tükendiği yazılır ve bot kapanır.
+
+**Yol:** köy → sol üstteki profil → (pencere başka sekmede açılırsa) **Ayarlar** → mavi **değiştir** düğmesi →
+**ID DEĞİŞTİR** listesi → hesap adı (görünmüyorsa liste kaydırılır) → Supercell logosu ve yükleme → "Tekrar hoş
+geldin" (Tamam) ve duyuru pencereleri (X) → köy.
+
+- Listede o an açık olan hesap işaretli değildir; bot girdiği hesabı kendisi takip eder. Başlangıçtaki hesap
+  bilinmediği için ilk geçiş listedeki ilk hesaba yapılır. O zaten açıksa oyun yeniden yüklenmez, bot bunu kabul eder.
+- **Hesaplar hiçbir dosyaya yazılmaz.** Bot her açılışta listeyi baştan sona gezer: satırları herkeste aynı olan
+  "Belediye Binası:" yazısından bulur, her satırın ad yazısını görüntü olarak keser ve hesapları bu görüntülerle
+  tanır. Görüntüler `hesaplar/` klasörüne (`accounts.store`, **git'e girmez**) `hesap1.png`, `hesap2.png`... olarak
+  yazılır; loglarda ve `notlar/`'da hesaplar yalnızca bu sıra adlarıyla anılır. Hesap eklemek ya da çıkarmak için
+  bir şey yapmak gerekmez, bir sonraki açılışta liste yeniden taranır. "DİĞER KİMLİKLER" bölümünün altındaki
+  satırlar alınmaz. Listede ikiden az hesap bulunursa hesap değiştirme kapanır ve bot tek hesapla devam eder.
+- Her hesabın birlik çubuğundaki **ilk kartı Sinsi Goblin** olmalı; değilse o hesap 3 denemede "goblin
+  bırakılamadı" diye atlanır.
+
+**Bilinen sınır:** bir hesaba ilk kez girildiğinde oyun bazen konuşan karakterli bir **öğretici** açar (örneğin
+yeni etkinlik tanıtımı). Bot bu ekranları tanımaz: BACK ve yeniden başlatmayı dener, olmazsa soğumaya geçer ve
+sonunda durur. Yeni bir etkinlik başladığında her hesaba bir kez elle girip öğreticiyi geçmek bunu önler.
 
 ---
 
