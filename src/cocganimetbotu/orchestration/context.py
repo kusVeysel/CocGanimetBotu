@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import random
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -15,6 +17,22 @@ from cocganimetbotu.device.base import Device, DeviceDisconnected
 from cocganimetbotu.model.screens import Screen, ScreenDefs
 from cocganimetbotu.perception.screen_classifier import Classification, ScreenClassifier
 from cocganimetbotu.perception.templates import TemplateMatcher
+
+
+def snapshot_saver():
+    """COCGANIMETBOTU_SNAPSHOTS bir klasor gosteriyorsa teshis karelerini (kahraman birakma, odul secimi) oraya yazar.
+    Kareler rakip adini icerebilir: proje disinda bir klasor verin."""
+    folder = os.environ.get("COCGANIMETBOTU_SNAPSHOTS")
+    if not folder:
+        return None
+    from cocganimetbotu.imageio import imwrite
+
+    out = Path(folder)
+    out.mkdir(parents=True, exist_ok=True)
+
+    def save(name: str, frame) -> None:
+        imwrite(out / f"{time.strftime('%H%M%S')}-{int(time.monotonic() * 1000) % 1000:03d}-{name}.png", frame)
+    return save
 
 
 class NavigationError(Exception):
@@ -65,6 +83,7 @@ class BotContext:
         self.last: Observation | None = None
         self.stats: dict[str, int] = {}
         self._last_known: Screen | None = None
+        self.rng = random.Random()
 
     @classmethod
     def from_config(cls, cfg: AppConfig, device: Device, **kwargs) -> BotContext:
@@ -133,16 +152,27 @@ class BotContext:
         match = obs.cls.matches.get(anchor) or self.classifier.matcher.score(obs.frame, anchor)
         if not match.ok:
             raise NavigationError(f"'{anchor}' ekranda gorunmuyor (skor {match.score:.2f})")
-        logger.debug("dokun: {} @ ({:.3f}, {:.3f})", anchor, *match.center)
+        p = self.spread(match.center)
+        logger.debug("dokun: {} @ ({:.3f}, {:.3f})", anchor, *p)
         self.count("taps")
-        self.device.tap(match.center)
+        self.device.tap(p, jitter=0.0)
 
     def tap_point(self, name: str, point: tuple[float, float]) -> None:
-        """Sabit bir noktaya dokunur (cipasi olmayan hedefler icin); ad yine izin listesinde olmali."""
+        """Ekranda bulunmus bir noktaya dokunur (or. listede bulunan hesap satiri, sablona gore hesaplanan kart
+        ortasi); ad yine izin listesinde olmali. Nokta da +-tap_spread_px kaydirilir."""
         self._check_allowed(name)
-        logger.debug("dokun: {} @ ({:.3f}, {:.3f})", name, *point)
+        p = self.spread(point)
+        logger.debug("dokun: {} @ ({:.3f}, {:.3f})", name, *p)
         self.count("taps")
-        self.device.tap(point)
+        self.device.tap(p, jitter=0.0)
+
+    def spread(self, point: tuple[float, float]) -> tuple[float, float]:
+        """Noktayi x ve y'de +-tap_spread_px (referans cozunurlukte) rastgele kaydirir."""
+        r = self.cfg.tap_spread_px
+        w, h = self.device.reference_size
+        x = point[0] + self.rng.uniform(-r, r) / w
+        y = point[1] + self.rng.uniform(-r, r) / h
+        return (min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0))
 
     def drag(self, name: str, path: list[tuple[float, float]], duration_ms: int) -> None:
         """Izinli bir surukleme (or. liste kaydirma); ad izin listesinde olmali."""
@@ -165,8 +195,11 @@ class BotContext:
         self.device.key(key)
 
     def wait(self, seconds: float) -> None:
+        """Bekler; sure her seferinde %100 ile %(100 + wait_jitter) arasinda rastgele uzar (sabit bir ritim
+        olusmasin). Kisalmaz: beklemelerin cogu bir animasyonun bitmesi icin gereken en az suredir."""
         if seconds > 0:
-            self.sleep(seconds)
+            j = self.cfg.wait_jitter
+            self.sleep(seconds * self.rng.uniform(1.0, 1.0 + j) if j else seconds)
 
     def wait_for(self, targets: set[Screen] | frozenset[Screen], timeout: float) -> Observation | None:
         """Hedef ekranlardan biri gorunene kadar bekler; zaman asiminda None."""

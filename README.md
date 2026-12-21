@@ -91,16 +91,19 @@ saldırının kazancı ve toplam yazar; koşu Ctrl+C ile bitince özet tablosu �
 4. Altın + iksir **1.000.000'dan azsa "İleri"** der (1.700 altın) ve sıradaki üsse geçer.
 5. Ganimet yeterliyse saldırır:
    - ekrandaki ince kırmızı sınır çizgisini bulur;
-   - Sinsi Goblinleri haritanın dört kenarına, çizginin hemen dışında rastgele noktalara bırakır.
-6. Savaş boyunca kalan ganimeti yaklaşık saniyede bir okur. **6 saniye boyunca değişmezse** teslim olur. Teslim olmak
-   çalınan ganimeti korur.
+   - birlik çubuğunda Sinsi Goblin ve kahraman kartlarını **şablonla** bulur (kart sırası önemli değil);
+   - Sinsi Goblinleri haritanın dört kenarına, çizginin hemen dışında rastgele noktalara bırakır;
+   - ardından bulunan kahramanları goblinlerin bırakılabildiği noktalara bırakır ve her birinin kartına bir kez
+     dokunarak özelliğini kullanır.
+6. Her şey bırakıldıktan sonra **7–10 sn arası rastgele** bekler ve teslim olur. Teslim olmak çalınan ganimeti korur.
 7. Sonuç ekranından kazancı okur ve "Eve Dön" der.
 8. Kazancı ve toplamı terminale yazar. Dosyaya kayıt, görsel ya da defter tutulmaz; her şey terminalde görünür.
 9. Başa döner. Şu durumlarda kendiliğinden durur:
    - hedef saldırı sayısına ya da süreye ulaşılınca;
    - depolar dolunca;
    - altın azalınca;
-   - art arda 3 saldırıda hiç goblin bırakılamayınca (ordu boş ya da ilk kart goblin değil).
+   - birlik çubuğunda Sinsi Goblin kartı bulunamayınca (ordu boş): köye döner, hata notu yazar; hesap değiştirme
+     açıksa **sıradaki hesaba geçer**, kapalıysa durur. Kahraman bulunamazsa yalnızca uyarı verilir.
 
 Hiç goblin bırakılamayan saldırı, saldırı sayısına eklenmez.
 
@@ -129,7 +132,7 @@ toplama, kupalı savaş gibi düğmelere dokunamaz; denerse kendini durdurur.
 | Emülatör | LDPlayer 9, varsayılan yer `C:\LDPlayer\LDPlayer9`. Farklıysa `config/local.yaml` içinde `ldplayer.install_dir` |
 | Emülatör ekranı | **1280×720**, dpi 240. Bot bütün koordinatları bu çözünürlüğe göre ölçtü |
 | Oyun | Clash of Clans, **arayüz dili Türkçe**. Düğme şablonları Türkçe arayüzden kırpıldı |
-| Ordu | Birlik çubuğunda **ilk kart Sinsi Goblin**. Bot yalnızca ilk karta dokunur |
+| Ordu | Birlik çubuğunda **Sinsi Goblin** (yeri önemli değil, şablonla bulunur). Kahramanlar varsa onlar da bırakılır |
 
 Python paketleri `pyproject.toml` içindedir:
 - `numpy`, `opencv-python`: görüntü işleme;
@@ -236,14 +239,14 @@ değiştirip ya da ganimeti harcayıp yeniden başlatın.
 
 | Komut | Ne yapar | Oyuna dokunur mu? |
 |---|---|---|
-| `cocganimetbotu farm [--attacks N] [--hours H] [--threshold X]` | Otonom ganimet döngüsü: ara → değerlendir → saldır → köy | Evet (izinli düğmeler) |
+| `cocganimetbotu farm [--attacks N] [--hours H] [--threshold X] [--tara/--tarama] [--aktif N]` | Otonom ganimet döngüsü: ara → değerlendir → saldır → köy | Evet (izinli düğmeler) |
 | `cocganimetbotu doctor` | Ortam kontrolü (bkz. 2.2) | Hayır |
 | `cocganimetbotu emulator status` | LDPlayer örneklerini listeler: çözünürlük, açık/kapalı, adb seri no | Hayır |
 | `cocganimetbotu emulator start \| stop \| restart` | LDPlayer örneğini açar, kapatır, yeniden başlatır (`ldconsole`) | Hayır |
 | `cocganimetbotu emulator resolution W H [--dpi 240]` | Emülatör çözünürlüğünü değiştirir (emülatör kapalıyken) | Hayır |
 | `cocganimetbotu app start \| stop \| status` | Oyunu başlatır, kapatır, ön plandaki uygulamayı yazar | Hayır |
 | `cocganimetbotu goto home \| attack_menu \| army_panel` | Oyunu o ekrana götürür. Savaştaysa teslim olur | Evet (izinli düğmeler) |
-| `cocganimetbotu switch 2` | Hesap listesini tarar, saldırmadan listedeki 2. hesaba geçer (bkz. 7.11) | Evet (izinli düğmeler) |
+| `cocganimetbotu switch 2 [--tara]` | Saldırmadan listedeki 2. hesaba geçer; kayıtlı hesap yoksa ya da `--tara` ile önce listeyi okur (bkz. 7.11) | Evet (izinli düğmeler) |
 | `cocganimetbotu classify [görüntü...] [--watch sn]` | Hangi ekranda olunduğunu ve çapa skorlarını yazar. `--watch 30`: 30 sn boyunca ekran değişimlerini izler | Hayır |
 | `cocganimetbotu screenshot [-o dosya.png] [--capture scrcpy\|screencap]` | 1280×720 ekran görüntüsü alır → `runs/screenshots/` | Hayır |
 | `cocganimetbotu record [--seconds 60] [--interval 2]` | Ekranı dokunmadan kaydeder (yalnızca değişen kareler) → `runs/recordings/` | Hayır |
@@ -583,11 +586,11 @@ home ─Savaş─▶ attack_menu ─Eşleşme Bul─▶ army_attack ─Saldır!�
 | 3 | `army_attack` | Yeşil "Saldır!" düğmesi | **Saldır!** |
 | 4 | `searching` | "Rakip aranıyor..." bulutları | Bekler |
 | 5 | `scouting` | Sol üstteki ganimet (iki karede aynı okunmalı) | Eşiğin altındaysa **İleri**, üstündeyse 6. adım |
-| 6 | `scouting` | İnce kırmızı sınır çizgisi | Goblin kartını seçer, dört kenara rastgele bırakır (~14 sn) |
-| 7 | `battle` | Kalan ganimet, ~1,1 sn'de bir | 6 sn değişmezse **Teslim Ol** |
+| 6 | `scouting` | İnce kırmızı sınır çizgisi, birlik çubuğundaki kartlar (şablonla) | Goblin kartını seçer, dört kenara rastgele bırakır; sonra kahramanları aynı yere bırakıp özelliklerini kullanır |
+| 7 | `battle` | — | Her şey bırakıldıktan 7–10 sn sonra (rastgele) **Teslim Ol** |
 | 8 | `surrender_confirm` | "Teslim olalım mı?" | **Tamam** |
 | 9 | `battle_result` | "Kazancın" (3 kare aynı okununca karar; en fazla 6 kare) | **Eve Dön** |
-| 10 | `reward_chest` / `reward_item` | (bazen) ödül sandığı | **Dokun!** / **Devam et** |
+| 10 | `reward_chest` / `reward_item` / `reward_choice` | (bazen) ödül sandığı ya da ödül seçme kartları | **Dokun!** / **Devam et** / başparmaklı kart |
 | 11 | `home` | Köydeki kaynaklar (sonra): gerçekten ne eklendi | Kazancı terminale yazar (✔ satırı), başa döner |
 
 Bot her dokunuştan sonra beklenen ekranın **gerçekten açıldığını görür**. Görmezse aynı adımı en fazla 3 kez dener,
@@ -616,8 +619,9 @@ Her ekran, üzerinde görünmesi gereken 1-3 "çapa" (düğme ya da yazı şablo
 | `battle` | "Toplam Hasar" + (Savaşı Bitir ya da Teslim Ol) | 10 | Kalan ganimeti izle |
 | `surrender_confirm` | Tamam + ("Teslim olalım mı?" ya da "Savaşı bitirelim mi?") | 30 | Tamam |
 | `battle_result` | Eve Dön + "Kazancın" | 20 | Kazancı oku → Eve Dön |
-| `reward_chest` | "Dokun!" ya da sandık görseli | 15 | Sandığa dokun (4 kez) |
+| `reward_chest` | "Dokun!" ya da sandık görseli | 15 | Sandığa dokun (4 kez; sandık şablonla bulunur, bulunamazsa "Dokun!" yazısına göre) |
 | `reward_item` | Devam et | 20 | Devam et |
+| `reward_choice` | "Bir ödül seç!" yazısı (savaşta da açılır) | 16 | Başparmaklı karta dokun; birden fazlaysa rastgele biri |
 | `connection_lost` | "Bağlantı koptu" | 35 | TEKRAR DENE (kurtarma başına bir kez); düzelmezse soğuma |
 | `supercell_logo`, `loading` | Logo, "Yükleniyor" | 0 | Bekle |
 | `play_downloading` | Google Play indirme logosu | 30 | Bekle |
@@ -627,7 +631,7 @@ Her ekran, üzerinde görünmesi gereken 1-3 "çapa" (düğme ya da yazı şablo
 
 **Doğruluk ve hız:**
 - `tests/fixtures/screens/` altındaki gerçek ekranların hepsi doğru tanınıyor.
-- Doğru ekranın çapaları 0,91–1,00 skor alıyor, yanlış kuralların çapaları en fazla 0,49'da kalıyor. Eşikler 0,75 ile
+- Doğru ekranın çapaları 0,91–1,00 skor alıyor, yanlış kuralların çapaları en fazla 0,50'de kalıyor. Eşikler 0,75 ile
   0,85 arasında.
 - Bir kare ~31 ms'de sınıflandırılıyor.
 
@@ -653,7 +657,17 @@ sanmamak için bot, arama bulutlarını ya da art arda 3 farklı kareyi bekler.
 2. Logo, yükleme ya da Play indirmesi: bekle. `bot.boot_timeout_s` (120 sn) aşılırsa oyunu yeniden başlat.
 3. Play "Güncelleme var": **dokunmadan dur** ve haber ver. Oyunu elle güncelleyip botu yeniden başlatın.
 4. LDPlayer reklamı: BACK (en fazla `max_back_presses`; tanımsız ekran BACK'lerinden ayrı sayılır). Kapanmazsa dur.
-5. Ödül sandığı ya da "Bağlantı koptu": izinli düğmeye dokun. TEKRAR DENE kurtarma başına yalnızca bir kez denenir;
+5. Ödül sandığı, ödül seçme kartları ya da "Bağlantı koptu": izinli düğmeye dokun. Ödül seçiminde köşesinde
+   başparmak olan (önerilen) karta dokunulur; birden fazla başparmak varsa biri rastgele seçilir.
+   - Ekran üstteki "Bir ödül seç!" yazısından tanınır. Bu ekran savaşın ortasında da (Teslim Ol'dan sonra)
+     açılabilir; savaş döngüsü de aynı şekilde karta dokunur.
+   - Şablon yalnızca başparmaktır; ödüller (kil, altın, birlik ...) her seferinde değişebilir ve şablonda yoktur.
+     Kartların yeri ve sayısı da sabit değildir: başparmak ekranın her yerinde aranır, dokunulan nokta bulunduğu
+     kartın ortasıdır.
+   - Kartlar sırayla açılır: ekran görüldükten sonra 0,8–1,2 sn beklenir, sonra bütün başparmaklar aranır.
+   - Başparmak büyüyüp küçülerek oynar; bu yüzden %88–%112 arası 9 boyutta aranır.
+   - 3 dokunuşta ekran kapanmazsa ya da başparmak ~15 sn bulunamazsa bot soğumaya geçer (savaşta ise ekranın
+     süresinin dolmasını bekler). TEKRAR DENE kurtarma başına yalnızca bir kez denenir;
    düzelmezse bot durmaz, `COOLDOWN`'a geçer (oyunu kapatır, 10 dk bekler, yeniden dener).
 6. Tanımsız ekran:
    - oyun ön planda değilse başlat;
@@ -757,14 +771,23 @@ Nokta şu durumlarda yeniden çekilir:
   sanılırsa nokta içeri düşüyordu.
 
 **5. Dokunma ve kontrol**
-- Dokunuşlar 10'luk gruplar hâlinde, beklemeden yapılır. Her dokunuş 25 ms basılı tutulur (`deploy_press_ms`);
-  menü düğmelerinde bu 40-90 ms'dir.
+- Dokunuşlar gruplar hâlinde yapılır. Süreler ve grup boyu sabit değildir; her dokunuşta ya da grupta aralıktan
+  rastgele seçilir:
+  - grup boyu 8–12 goblin (`deploy_chunk`);
+  - iki dokunuş arası 0,03–0,06 sn (`deploy_tap_gap_s`);
+  - her gruptan sonra 0,2–0,35 sn (`deploy_group_s`);
+  - basılı tutma 20–35 ms (`deploy_press_ms`); menü düğmelerinde bu 40–90 ms'dir.
+- Birlik çubuğundaki karta (goblin ya da kahraman) her dokunuş, kartın ortasının ±10 px çevresinde rastgele bir
+  noktaya yapılır (`card_spread_px`).
 - Her gruptan sonra karttaki sayacın **görüntüsünün değişip değişmediğine** bakılır. Maske farkı değişimde ~200 px,
   değişim yokken 0-2 px'tir. Küçük sayaç rakamlarını OCR ile okumak güvenilir değildi.
 - Grup **hiç** birlik bırakmadıysa o kenar yasak bölgeye dokunuyordur. Kenar 30 px dışarı kayar ve payını geri alır.
 - Ayrıca başka kenarlarda birlik çıkan derinliğe (eşkenar dörtgen oranı olarak) atlar; üs kabaca simetrik olduğu
   için 30 px'lik adımlarla sürünmek gerekmez.
-- Birlik çıkana kadar o kenarda 10 yerine 4'lük deneme gruplarıyla dokunulur; böylece boşa giden dokunuş azalır.
+- Birlik çıkana kadar o kenarda daha küçük, 3–5'lik deneme gruplarıyla dokunulur (`deploy_probe_chunk`); böylece
+  boşa giden dokunuş azalır. Paylar bitip kart hâlâ boşalmadıysa kalanlar 2–4'lük gruplarla bırakılır
+  (`deploy_tail_chunk`).
+- Karta dokunduktan sonra 0,2–0,3 sn beklenir, seçim oturana kadar 0,1–0,15 sn aralıklarla bakılır.
 - 5 kez üst üste boş kalan kenar bırakılır; kalan payı diğer kenarlara geçer.
 - Hiçbir nokta eşkenar dörtgenin 1,5 katından dışarı çıkmaz: orası haritanın dışıdır, dokunuş boşa gider.
 
@@ -779,6 +802,23 @@ Bir grubun yalnızca bir kısmı yasak bölgeye düştüyse bu fark edilemez. Pa
 - Kart griye dönünce bitti: ortalama doygunluk < 18 (dolu kartta ~110).
 - Toplam dokunuş, goblin sayısının iki katını geçmez.
 
+**8. Kahramanlar**
+- Kartlar birlik çubuğunda **şablonla** bulunur (`perception/troop_bar.py`): `troop.sneaky_goblin` ve `hero.*`
+  şablonları kartın yüzünden kesildi; seviye, ekipman simgesi ve sayaç hesaba göre değiştiği için dışarıda kaldı.
+  Seçili kart ~%8 büyüdüğü için her şablon iki ölçekte aranır. Kart sırası ve yeri sabit değildir.
+- Goblinler bitince kahramanlar **aynı yere** bırakılır: goblinlerin çıkabildiği noktalardan rastgele biri seçilir,
+  her kahraman onun **±10 px** çevresinde rastgele bir noktaya konur.
+- Kahraman kartına dokunulunca kart seçili görünene (ince beyaz çerçeve, sol ve sağ kenarda) ve animasyon bitene
+  kadar beklenir. Bırakıldığı, seçimin kalkması **ve** kart görüntüsünün belirgin değişmesinden anlaşılır (canlıda
+  bırakılınca fark 110-137, yalnızca seçim animasyonu ~35). Tutmazsa yeni rastgele bir yer seçilir, kalan
+  kahramanlar da oraya bırakılır; kahraman başına en fazla 3 deneme.
+- Teşhis için `COCGANIMETBOTU_SNAPSHOTS=<klasör>` verilirse kahraman seçme/bırakma anlarının ve ödül seçim ekranının kareleri o klasöre
+  yazılır. Karelerde rakip adı görünür: proje dışında bir klasör verin.
+- Hepsi bırakılınca 0,8–1,4 sn (rastgele) sonra her kahramanın kartına **bir kez** dokunulur: özelliği kullanılır.
+- Kahraman bulunamazsa ya da bırakılamazsa yalnızca uyarı verilir, saldırı sürer. Şablonlar şu an Minyon Prensi,
+  Ejder Dük, Büyük Muhafız ve Kraliyet Şampiyonu için var; başka bir kahraman ya da kostüm için kartın yüzünden
+  `hero.<ad>` adıyla şablon eklemek yeter (`cocganimetbotu template`).
+
 **Tipik sonuç:**
 
 | | Çizgi iyi görünürken (6 Aralık) | Çizgi görünmezken (11 Aralık, kaba sınır) |
@@ -792,17 +832,12 @@ goblinler oyunun kabul ettiği en hızlı şekilde bırakılır.
 
 ### 7.7 Savaşı bitirme
 
-Sol üstteki kalan ganimet savaş boyunca ~1,1 sn'de bir okunur. Savaş
-şunlardan biri olunca bitirilir:
+Bütün goblinler ve kahramanlar bırakılıp özellikler kullanıldıktan sonra **7–10 sn arası rastgele** bir süre
+beklenir ve savaş bitirilir (`end_after_deploy_s: [7, 10]`); süre her saldırıda yeniden seçilir. Savaş bir şekilde 185 sn'yi bulursa
+(`max_battle_s`) beklemeden bitirilir.
 
-| Koşul | Ayar | Neden |
-|---|---|---|
-| Kalan ganimet **6 sn** değişmedi | `end_when_no_change_s: 6` | Goblinler işini bitirdi; beklemek zaman kaybı |
-| Ganimetin %97'si alındı → 5 sn sonra | `end_when_looted_frac: 0.03` | Alınacak bir şey kalmadı |
-| Savaş 185 sn sürdü | `max_battle_s: 185` | Oyunun süre sınırına yakın |
-
-Bitirmek için Teslim Ol → Tamam yapılır. Teslim olmak çalınan ganimeti korur. 6 sn'nin nasıl seçildiği
-[10.4](#104-savaş-bitirme-eşiği-20-sn--8-sn--6-sn)'te.
+Bitirmek için Teslim Ol → Tamam yapılır. Teslim olmak çalınan ganimeti korur. Eskiden kalan ganimet izlenip
+6 sn değişmeyince bitiriliyordu; o eşiğin geçmişi [10.4](#104-savaş-bitirme-eşiği-20-sn--8-sn--6-sn)'te.
 
 ### 7.8 Depolar dolu, altın rezervi
 
@@ -833,15 +868,15 @@ girişimi `TapNotAllowed` hatasıyla botu durdurur.
 | Menüler | Savaş (`home.attack_button`), Orduyu Düzenle (`attack.army_button`), X (`common.close_x`) |
 | Arama | Eşleşme Bul (`attack.find_match`), Saldır! (`army.start_attack_button`), İleri (`scout.next_button`, 1.700 altın) |
 | Savaş | Savaşı Bitir (`battle.end_button`), Teslim Ol (`battle.surrender_button`), Tamam (`dialog.ok_button`), Eve Dön (`result.return_home`) |
-| Ödül | Sandık "Dokun!" (`reward.chest`), "Devam et" (`reward.continue_button`) |
+| Ödül | Sandık "Dokun!" (`reward.chest`), "Devam et" (`reward.continue_button`), ödül seçiminde başparmaklı kart (`reward.recommended`) |
 | Bağlantı | "Bağlantı koptu" penceresinde TEKRAR DENE (`dialog.retry_button`, kurtarma başına bir kez) |
-| Hesap değiştirme | Profil (`home.profile_button`), Ayarlar sekmesi (`profile.settings_tab`), değiştir (`settings.switch_button`), listeyi kaydırma (`account_list.scroll`), hesap satırı (`account.*`, yalnızca bot'un listede bulduğu hesaplar) |
+| Hesap değiştirme | Profil (`home.profile_button`, düğmenin çerçevesi maskeli şablonla bulunur: içindeki belediye binası hesaba göre değişir), Ayarlar sekmesi (`profile.settings_tab`, yazısıyla), değiştir (`settings.switch_button`), listeyi kaydırma (`account_list.scroll`, liste bölgesinde her seferinde rastgele hat ve süre), hesap satırı (`account.*`, yalnızca bot'un listede bulduğu hesaplar) |
 | Pencere kapatma | Kırmızı X (`popup.close_x`, `popup.close_x_info`, `profile.close_x`), liste X'i (`account_list.close_x`), "Tekrar hoş geldin" Tamam (`popup.welcome_ok`) |
 
 Bunlara ek olarak:
 - BACK tuşu kullanılır;
 - savaş alanına goblin bırakma dokunuşları yapılır;
-- birlik çubuğundaki ilk karta (Sinsi Goblin) dokunulur.
+- birlik çubuğunda şablonla bulunan Sinsi Goblin ve kahraman kartlarına dokunulur.
 
 Saldırmak kalkanı bozar; bu kullanıcı onayıyla kabul edildi.
 
@@ -870,19 +905,27 @@ Aynı oyunda birden fazla hesap (Supercell ID) varsa bot, dolan hesaptan sırada
 - **Bütün hesaplar tükenince** `notlar/`'a hangi hesabın neden tükendiği yazılır ve bot kapanır.
 
 **Yol:** köy → sol üstteki profil → (pencere başka sekmede açılırsa) **Ayarlar** → mavi **değiştir** düğmesi →
-**ID DEĞİŞTİR** listesi → hesap adı (görünmüyorsa liste kaydırılır) → Supercell logosu ve yükleme → "Tekrar hoş
+**ID DEĞİŞTİR** listesi → hesap adı (görünmüyorsa liste sonuna kadar aşağı, bulunamazsa en üste kadar yukarı kaydırılır; hesap sayısı sınırı yok) → Supercell logosu ve yükleme → "Tekrar hoş
 geldin" (Tamam) ve duyuru pencereleri (X) → köy.
 
-- Listede o an açık olan hesap işaretli değildir; bot girdiği hesabı kendisi takip eder. Başlangıçtaki hesap
-  bilinmediği için ilk geçiş listedeki ilk hesaba yapılır. O zaten açıksa oyun yeniden yüklenmez, bot bunu kabul eder.
-- **Hesaplar hiçbir dosyaya yazılmaz.** Bot her açılışta listeyi baştan sona gezer: satırları herkeste aynı olan
-  "Belediye Binası:" yazısından bulur, her satırın ad yazısını görüntü olarak keser ve hesapları bu görüntülerle
-  tanır. Görüntüler `hesaplar/` klasörüne (`accounts.store`, **git'e girmez**) `hesap1.png`, `hesap2.png`... olarak
-  yazılır; loglarda ve `notlar/`'da hesaplar yalnızca bu sıra adlarıyla anılır. Hesap eklemek ya da çıkarmak için
-  bir şey yapmak gerekmez, bir sonraki açılışta liste yeniden taranır. "DİĞER KİMLİKLER" bölümünün altındaki
-  satırlar alınmaz. Listede ikiden az hesap bulunursa hesap değiştirme kapanır ve bot tek hesapla devam eder.
-- Her hesabın birlik çubuğundaki **ilk kartı Sinsi Goblin** olmalı; değilse o hesap 3 denemede "goblin
-  bırakılamadı" diye atlanır.
+- **Hesaplar hiçbir dosyaya elle yazılmaz.** Bot listeyi gezerek satırları herkeste aynı olan "Belediye Binası:"
+  yazısından bulur, her satırın ad yazısını görüntü olarak keser ve hesapları bu görüntülerle tanır. Görüntüler
+  `hesaplar/` klasörüne (`accounts.store`, **git'e girmez**) `hesap1.png`, `hesap2.png`... olarak yazılır; loglarda
+  ve `notlar/`'da hesaplar yalnızca bu sıra adlarıyla anılır. "DİĞER KİMLİKLER" bölümünün altındaki satırlar
+  alınmaz. Listede ikiden az hesap bulunursa hesap değiştirme kapanır ve bot tek hesapla devam eder.
+- **Açılış soruları** (`cocganimetbotu farm`):
+  1. *"Kayıtlı N hesap var. Hesap listesi yeniden okunsun mu?"* (varsayılan **hayır**). Hayır: `hesaplar/`'daki
+     kayıtlı hesaplar kullanılır, liste boşuna gezilmez. Hesap ekleyip çıkardıysan **evet** de. Kayıt yoksa
+     sorulmaz, liste okunur. Kayıtlı bir hesap listede artık yoksa bot onu atlar ve notlara "hesaplar yeniden
+     okunmalı" yazar.
+  2. *"Şu an oyunda açık olan hesap, ID DEĞİŞTİR listesinde kaçıncı?"* (0: bilmiyorum). Oyun, listede açık olan
+     hesabı işaretlemez; bot hangi hesapta olduğunu bu cevaptan ve kendi geçişlerinden bilir. Bilinmiyorsa ilk
+     geçiş listedeki ilk hesaba yapılır (o zaten açıksa boşuna yeniden yüklenir, zararı yok).
+
+  Sorular seçenekle de cevaplanabilir, o zaman sorulmaz: `--tara` / `--tarama` ve `--aktif 3`. Terminal
+  etkileşimli değilse (zamanlanmış görev) sorulmaz: kayıtlı hesaplar kullanılır, açık hesap bilinmiyor sayılır.
+- Her hesabın ordusunda **Sinsi Goblin** olmalı (kartın yeri önemli değil); birlik çubuğunda bulunamazsa bot köye
+  döner, hata notu yazar ve o hesabı tükenmiş sayıp sıradakine geçer.
 
 **Bilinen sınır:** bir hesaba ilk kez girildiğinde oyun bazen konuşan karakterli bir **öğretici** açar (örneğin
 yeni etkinlik tanıtımı). Bot bu ekranları tanımaz: BACK ve yeniden başlatmayı dener, olmazsa soğumaya geçer ve
@@ -904,11 +947,18 @@ yazılmış bir anahtar başlangıçta hata verir, sessizce yok sayılmaz.
 | `max_next` | 60 | Bir aramada en fazla kaç kez İleri denir; aşılırsa köye dönülür |
 | `min_gold_reserve` | 100000 | Kendi altın bunun altına inerse bot durur (her arama ve İleri altın harcar) |
 | `min_read_confidence` | 0.75 | Keşif ganimeti bu güvenden düşük okunursa saldırılmaz |
-| `end_when_no_change_s` | 6 | Kalan ganimet bu kadar saniye değişmezse teslim olunur |
-| `end_when_looted_frac` | 0.03 | Kalan/ilk ganimet bunun altına inerse 5 sn sonra bitirilir |
+| `end_after_deploy_s` | [7, 10] | Bütün goblinler ve kahramanlar bırakıldıktan sonra bu aralıktan rastgele bir süre (sn) beklenip teslim olunur |
 | `max_battle_s` | 185 | Savaş en fazla bu kadar sürer |
 | `stop_when_full_attacks` | 2 | Altın ve iksir art arda bu kadar saldırıda köye eklenmezse (depolar dolu) durulur; 0: kapalı |
-| `deploy_press_ms` | 25 | Goblin bırakma dokunuşunun basılı kalma süresi (ms) |
+| `deploy_press_ms` | [20, 35] | Goblin bırakma dokunuşunun basılı kalma süresi (ms), her dokunuşta rastgele |
+| `deploy_tap_gap_s` | [0.03, 0.06] | İki goblin dokunuşu arası (sn) |
+| `deploy_group_s` | [0.2, 0.35] | Her goblin grubundan sonra bekleme (sn) |
+| `deploy_chunk` | [8, 12] | Bir gruptaki goblin dokunuşu |
+| `deploy_probe_chunk` | [3, 5] | Kenarda birlik çıkmazken deneme grubu |
+| `deploy_tail_chunk` | [2, 4] | Paylar bitip kart boşalmadıysa kalan gruplar |
+| `hero_settle_s` | [0.5, 0.8] | Kahraman bırakıldıktan sonra kontrol öncesi bekleme (sn) |
+| `ability_delay_s` | [0.8, 1.4] | Kahramanlar bırakıldıktan sonra özellikler kullanılmadan önce (sn) |
+| `card_spread_px` | 10 | Birlik kartına dokunurken ortadan en fazla kayma (x ve y, px) |
 
 **`bot:` — davranış ve güvenlik**
 
@@ -921,6 +971,8 @@ yazılmış bir anahtar başlangıçta hata verir, sessizce yok sayılmaz.
 | `unknown_grace_s` | 4 | Tanımsız ekranda müdahale etmeden önce bekleme |
 | `max_back_presses` | 2 | Kurtarmada en fazla BACK |
 | `max_app_restarts` | 2 | Kurtarmada en fazla oyun yeniden başlatma |
+| `tap_spread_px` | 10 | Düğmeye dokunurken ortadan en fazla kayma (x ve y, px); her dokunuşta rastgele |
+| `wait_jitter` | 0.3 | Her bekleme %100–%130 arası rastgele uzar (kısalmaz: animasyonlar bitsin) |
 
 **`device:`, `ldplayer:`, `scrcpy:` — bağlantı**
 
@@ -930,7 +982,7 @@ yazılmış bir anahtar başlangıçta hata verir, sessizce yok sayılmaz.
 | `device.adb_path` | auto | auto: LDPlayer'ın kendi adb.exe'si |
 | `device.reference_resolution` | [1280, 720] | Bütün koordinatların ölçüldüğü çözünürlük |
 | `device.capture` / `device.input` | scrcpy | Yedekleri: `screencap` / `adb` (yavaş) |
-| `device.tap_jitter` | 0.004 | Düğmelere dokunurken noktanın küçük sapması (~5 px). Goblin bırakmada 0.002 kullanılır |
+| `device.tap_jitter` | 0.004 | Cihaz düzeyindeki küçük sapma; bot düğmelerde bunun yerine `bot.tap_spread_px` kullanır, goblin noktalarına ~±2,5 px ekler |
 | `ldplayer.install_dir` | C:\LDPlayer\LDPlayer9 | LDPlayer kurulum klasörü |
 | `ldplayer.index` | 0 | Kaçıncı LDPlayer örneği |
 | `scrcpy.max_fps` | 60 | Video akışı kare hızı |

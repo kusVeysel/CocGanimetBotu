@@ -54,10 +54,11 @@ bot:
     - result.return_home
     - reward.chest              # odul sandigina dokunma (2026-11-30 kullanici izni)
     - reward.continue_button
+    - reward.recommended        # odul seciminde basparmakli karta dokunma (2026-12-22 kullanici istegi)
     - dialog.retry_button       # "Baglanti koptu" penceresinde TEKRAR DENE (2026-11-30 kullanici izni; tek dokunus)
     # Hesap degistirme (2026-12-21 kullanici istegi): profil -> Ayarlar -> degistir -> listeden hesap.
-    - home.profile_button       # sol ustteki profil (sabit nokta)
-    - profile.settings_tab      # profil penceresinde Ayarlar sekmesi (sabit nokta)
+    - home.profile_button       # sol ustteki profil (cercevesi sablonla bulunur)
+    - profile.settings_tab      # profil penceresinde Ayarlar sekmesi (yazisi sablonla bulunur)
     - settings.switch_button    # Supercell ID seridindeki mavi degistir dugmesi
     - account_list.scroll       # hesap listesini kaydirma (surukleme)
     - account.*                 # listedeki hesap satirlari (bot acilista listeyi gezip kendisi bulur)
@@ -73,6 +74,8 @@ bot:
   unknown_grace_s: 4.0
   max_back_presses: 2
   max_app_restarts: 2
+  tap_spread_px: 10              # dugmeye dokunurken ortadan en fazla +-10 px (x ve y) rastgele kayma
+  wait_jitter: 0.3               # her bekleme suresi %100-%130 arasi rastgele (kisalmaz: animasyonlar bitsin)
 
 attack:
   min_gold_elixir: 1000000       # kullanici secimi: altin+iksir >= 1M
@@ -80,16 +83,25 @@ attack:
   max_next: 60
   min_gold_reserve: 100000       # her arama/Ileri 1700 altin
   min_read_confidence: 0.75
-  end_when_no_change_s: 6        # olcum: 20 -> 8 sn (36 saldiri, +%23/saat); 8 -> 6 sn (84 savas izi, kacan ganimet %0)
-  end_when_looted_frac: 0.03
+  end_after_deploy_s: [7, 10]    # goblinler ve kahramanlar birakilinca 7-10 sn arasi rastgele bekle, sonra teslim ol
   max_battle_s: 185
   stop_when_full_attacks: 2      # calinan altin ve iksir art arda bu kadar saldiri koye eklenmiyorsa (depolar dolu) dur
-  deploy_press_ms: 25            # goblin birakma dokunusu basili kalma suresi (menu dugmeleri 40-90 ms)
+  # Konuslandirma sureleri [en az, en cok]: her dokunusta / grupta bu araliktan rastgele secilir.
+  deploy_press_ms: [20, 35]      # goblin birakma dokunusu basili kalma suresi (menu dugmeleri 40-90 ms)
+  deploy_tap_gap_s: [0.03, 0.06] # iki goblin dokunusu arasi
+  deploy_group_s: [0.2, 0.35]    # her goblin grubundan sonra bekleme
+  deploy_chunk: [8, 12]          # bir gruptaki goblin sayisi
+  deploy_probe_chunk: [3, 5]     # kenarda birlik cikmazken deneme grubu
+  deploy_tail_chunk: [2, 4]      # paylar bitip kart bosalmadiysa kalan gruplar
+  hero_settle_s: [0.5, 0.8]      # kahraman birakildiktan sonra kontrol oncesi
+  ability_delay_s: [0.8, 1.4]    # kahramanlar birakildiktan sonra ozellikler oncesi
+  card_spread_px: 10             # birlik kartina dokunurken ortadan en fazla +-10 px (x ve y)
 
 accounts:
   enabled: true
-  # Hesaplar buraya yazilmaz: bot acilista profil -> Ayarlar -> degistir listesini gezip hesaplari kendisi bulur,
-  # ad goruntulerini `store` klasorune (git'e girmez) hesap1.png, hesap2.png... olarak kaydeder.
+  # Hesaplar buraya yazilmaz: bot profil -> Ayarlar -> degistir listesini gezip hesaplari kendisi bulur,
+  # ad goruntulerini `store` klasorune (git'e girmez) hesap1.png, hesap2.png... olarak kaydeder. Acilista sorar:
+  # liste yeniden okunsun mu (hayir: kayitlilar kullanilir) ve su an acik hesap kacinci (farm --tara/--aktif).
   switch_at: 20000000            # koyde altin VEYA iksir >= 20M ise siradaki hesaba gec
   switch_on_storage_full: true   # depolar dolu (calinan ganimet eklenmiyor) da hesap degistirir
   store: hesaplar

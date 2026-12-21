@@ -11,7 +11,7 @@ from loguru import logger
 
 from cocganimetbotu.config import CONFIG_DIR, PROJECT_ROOT, AccountsConfig, AppConfig, BotConfig, load_config
 from cocganimetbotu.device.fake_device import FakeDevice, Scenario
-from cocganimetbotu.imageio import imread
+from cocganimetbotu.imageio import imread, imwrite
 from cocganimetbotu.model.screens import Screen
 from cocganimetbotu.notes import note, section, setup_notes
 from cocganimetbotu.orchestration import BotContext, Navigator, Recovery, TapNotAllowed
@@ -21,7 +21,9 @@ from cocganimetbotu.orchestration.accounts import (
     AccountSwitcher,
     AllAccountsExhausted,
     is_full,
+    list_moved,
     same_account,
+    saved_accounts,
 )
 from cocganimetbotu.orchestration.attack import AccountExhausted, SessionStats
 from cocganimetbotu.orchestration.farm import FarmBot, FarmState
@@ -289,6 +291,73 @@ def test_switch_scrolls_list_to_find_last_account():
     assert tapped(dev) == ["home", "settings", "list_bottom", "welcome", "event"]
 
 
+def _without(shot: str, rects, out: Path) -> str:
+    """Listedeki bazi bolgeleri (ad, ayirac) zemin rengiyle orter: listede daha cok hesap varmis gibi ara kareler."""
+    img = imread(IMG[shot]).copy()
+    for x1, y1, x2, y2 in rects:
+        img[y1:y2, x1:x2] = img[y1 - 2, x1:x2].mean(axis=0)
+    imwrite(out, img)
+    return str(out)
+
+
+def test_switch_finds_row_far_down_long_list(tmp_path, matcher):
+    # 10+ hesapli liste: hedef ancak 4. kaydirmada gorunur (eski kod en fazla 2 kez kaydiriyordu).
+    div = matcher.find(imread(IMG["list_bottom"]), "account_list.other_ids").rect
+    H, W = 720, 1280
+    div_px = (round(div.x1 * W), round(div.y1 * H), round(div.x2 * W), round(div.y2 * H))
+    x1, y1, x2, y2 = NAME_BOX
+    y = BOTTOM_ROWS[-1]
+    name6 = (706 + x1, y + y1, 706 + x2, y + y2)
+    mid = _without("list_bottom", [div_px, name6], tmp_path / "mid.png")    # hesap6 yok, sona gelinmedi
+    top = _without("list_top", [], tmp_path / "top.png")
+    tap6 = [{"rect": ROW_LAST, "goto": "logo"}, {"rect": LIST_X, "goto": "settings"}]
+    dev, ctx, sw = make(
+        list_top={"image": str(IMG["list_top"]), "on_drag": "m1"},
+        m1={"image": mid, "on_drag": "m2"}, m2={"image": top, "on_drag": "m3"},
+        m3={"image": mid, "on_drag": "list_bottom"},
+        list_bottom={"image": str(IMG["list_bottom"]), "on_tap": tap6})
+    with_accounts(sw, current="hesap5")
+    assert sw.switch_next() == "hesap6" and dev.current_screen == "home2"
+    assert len(dev.actions_of("drag")) == 4
+
+
+def test_switch_searches_upward_when_list_opens_at_bottom():
+    # Liste altta acilirsa: ayirac gorunur, asagi aranmaz; yukari kaydirilip hesap1 bulunur.
+    dev, ctx, sw = make(
+        settings={"image": str(IMG["settings"]),
+                  "on_tap": [{"rect": SWITCH, "goto": "list_bottom"}, {"rect": SETTINGS_X, "goto": "home"}]},
+        list_bottom={"image": str(IMG["list_bottom"]), "on_drag": "list_top",
+                     "on_tap": [{"rect": LIST_X, "goto": "settings"}]},
+        list_top={"image": str(IMG["list_top"]), "on_tap": [{"rect": ROW0, "goto": "logo"}]})
+    with_accounts(sw, current="hesap6")
+    assert sw.switch_next() == "hesap1" and dev.current_screen == "home2"
+    path = [d.args[0] for d in dev.actions_of("drag")]
+    assert len(path) == 1 and path[0][0][1] < path[0][-1][1]     # tek kaydirma, yukari
+
+
+def test_scroll_line_and_duration_are_random_inside_the_list():
+    """Kaydirma hatti ve suresi sabit degil: her seferinde liste bolgesinde rastgele."""
+    from cocganimetbotu.orchestration import accounts as A
+
+    dev, ctx, sw = make()
+    for _ in range(6):
+        sw._scroll(A.SCROLL_DOWN)
+        sw._scroll(A.SCROLL_UP)
+    drags = dev.actions_of("drag")
+    paths = [d.args[0] for d in drags]
+    assert len({p[0] for p in paths}) == len(paths)                  # hicbir hat ayni degil
+    for i, path in enumerate(paths):
+        (x1, y1), (x2, y2) = path[0], path[-1]
+        assert 0.64 <= x1 <= 0.90 and 0.64 <= x2 <= 0.90
+        assert (y1 > y2) == (i % 2 == 0)                             # asagi: parmak yukari gider
+        assert 0.26 <= min(y1, y2) <= 0.36 and 0.76 <= max(y1, y2) <= 0.86
+
+
+def test_list_moved_detects_scroll_and_end():
+    top, bottom = imread(IMG["list_top"]), imread(IMG["list_bottom"])
+    assert list_moved(top, bottom) and not list_moved(top, top.copy())
+
+
 def test_discover_then_switch_end_to_end():
     dev, ctx, sw = make()
     sw.discover()
@@ -359,17 +428,26 @@ class StubSwitcher(AccountSwitcher):
         self.rotation = AccountRotation(names)
         return names
 
+    def load(self):
+        self.loads += 1
+        if not self.saved:
+            return []
+        names = NAMES[:self.saved]
+        self.accounts = {n: np.zeros((1, 1, 3), np.uint8) for n in names}
+        self.rotation = AccountRotation(names)
+        return names
+
     def switch_to(self, name):
         self.visited.append(name)
 
 
-def farm(homes, attack_errors=(), accounts=ACCOUNTS, max_attacks=None, found=6):
+def farm(homes, attack_errors=(), accounts=ACCOUNTS, max_attacks=None, found=6, saved=0, **kwargs):
     dev, ctx, _ = make()
     runner = StubRunner(homes, attack_errors)
     nav = Navigator(ctx)
     sw = StubSwitcher(ctx, nav, nav.recovery, accounts)
-    sw.visited, sw.discoveries, sw.found = [], 0, found
-    bot = FarmBot(ctx, None, None, runner=runner, switcher=sw, max_attacks=max_attacks)
+    sw.visited, sw.discoveries, sw.found, sw.loads, sw.saved = [], 0, found, 0, saved
+    bot = FarmBot(ctx, None, None, runner=runner, switcher=sw, max_attacks=max_attacks, **kwargs)
     return bot, runner, sw
 
 
@@ -434,6 +512,98 @@ def test_without_switcher_account_exhausted_stops_like_before():
     runner = StubRunner([], [AccountExhausted("altın rezervi bitti", "gold_reserve")])
     res = FarmBot(ctx, None, None, runner=runner).run(start=FarmState.ATTACK)
     assert res.stop_reason == "altın rezervi bitti" and res.history[-1] == FarmState.STOP
+
+
+def test_farm_uses_saved_accounts_without_scanning():
+    bot, runner, sw = farm([LOW], max_attacks=1, saved=6, rescan_accounts=False)
+    bot.run(start=FarmState.HOME)
+    assert sw.loads == 1 and sw.discoveries == 0 and runner.stats.attacks == 1
+
+
+def test_farm_scans_when_asked_or_nothing_saved():
+    bot, runner, sw = farm([LOW], max_attacks=1, saved=6, rescan_accounts=True)
+    bot.run(start=FarmState.HOME)
+    assert sw.loads == 0 and sw.discoveries == 1
+    bot, runner, sw = farm([LOW], max_attacks=1, saved=0, rescan_accounts=False)
+    bot.run(start=FarmState.HOME)
+    assert sw.loads == 1 and sw.discoveries == 1      # kayit yok: mecburen okunur
+
+
+def test_farm_known_current_account_skips_wasted_reload():
+    # Kullanici "su an 3. hesap acik" dedi: dolu hesaptan sonra dogrudan hesap4'e gecilir, hesap3 tukenmis sayilir.
+    bot, runner, sw = farm([FULL, LOW], max_attacks=1, saved=6, rescan_accounts=False, current_account=3)
+    bot.run(start=FarmState.HOME)
+    assert sw.visited == ["hesap4"] and sw.rotation.exhausted == {"hesap3": "20.000.000 sınırına ulaştı"}
+
+
+def test_set_current_ignores_unknown_number():
+    dev, ctx, sw = make()
+    with_accounts(sw)
+    assert sw.set_current(2) == "hesap2" and sw.current == "hesap2"
+    assert sw.set_current(9) is None and sw.current == "hesap2"
+    assert sw.set_current(0) is None
+
+
+def test_load_reads_saved_crops_in_list_order(tmp_path):
+    for name, img in known_accounts().items():
+        imwrite(tmp_path / f"{name}.png", img)
+    (tmp_path / "hesap10.png").write_bytes((tmp_path / "hesap1.png").read_bytes())
+    (tmp_path / "notlar.png").write_bytes(b"x")                     # hesapN olmayan dosya alinmaz
+    assert [f.stem for f in saved_accounts(tmp_path)] == NAMES + ["hesap10"]
+    (tmp_path / "hesap10.png").unlink()
+    dev, ctx, sw = make(store=tmp_path)
+    assert sw.load() == NAMES and dev.actions == []                  # liste gezilmez, dokunma yok
+    sw.rotation.current = "hesap1"
+    assert sw.switch_next() == "hesap2" and dev.current_screen == "home2"
+    assert saved_accounts(tmp_path / "yok") == [] and saved_accounts(None) == []
+
+
+def test_account_missing_from_list_is_skipped():
+    # Kayitli hesap2 artik listede yok: bulunamaz, atlanir; liste kapatilip hesap3'e gecilir.
+    row2 = _r(602, 375, 1255, 480)        # list_top: ucuncu satir (hesap3)
+    dev, ctx, sw = make(list_top={"image": str(IMG["list_top"]),
+                                  "on_tap": [{"rect": row2, "goto": "logo"}, {"rect": LIST_X, "goto": "settings"}],
+                                  "on_drag": "list_bottom"})
+    with_accounts(sw, current="hesap1")
+    sw.accounts["hesap2"] = np.random.default_rng(0).integers(0, 255, sw.accounts["hesap2"].shape, np.uint8)
+    assert sw.switch_next() == "hesap3"
+    assert sw.rotation.exhausted == {"hesap2": "listede bulunamadı"} and dev.current_screen == "home2"
+
+
+def test_startup_questions(tmp_path, monkeypatch):
+    import typer
+
+    import cocganimetbotu.__main__ as cli
+
+    # Kayit yok: sorulmadan okunur; etkilesimsizde acik hesap sorulmaz.
+    assert cli._account_questions(tmp_path, None, None, interactive=False) == (True, None)
+    for name in NAMES:
+        (tmp_path / f"{name}.png").write_bytes(b"x")
+    assert cli._account_questions(tmp_path, None, None, interactive=False) == (False, None)
+    # Secenekle verilen cevaplar sorulmaz.
+    monkeypatch.setattr(typer, "prompt", lambda *a, **k: pytest.fail("sorulmamali"))
+    assert cli._account_questions(tmp_path, True, 2, interactive=True) == (True, 2)
+    # Etkilesimli: once okuma sorusu (bos: hayir), sonra acik hesap; gecersiz cevaplar yeniden sorulur.
+    answers = iter(["", "9", "4"])
+    asked = []
+    monkeypatch.setattr(typer, "prompt", lambda text, **k: asked.append(text) or k["type"](next(answers))
+                        if "type" in k else asked.append(text) or next(answers))
+    assert cli._account_questions(tmp_path, None, None, interactive=True) == (False, 4)
+    assert "[e/H]" in asked[0] and "1-6" in asked[1] and len(asked) == 3
+    monkeypatch.setattr(typer, "prompt", lambda text, **k: 0)
+    assert cli._account_questions(tmp_path, False, None, interactive=True) == (False, None)
+
+
+@pytest.mark.parametrize("answers,expected", [(["e"], True), (["EVET"], True), (["hayır"], False), (["n"], False),
+                                              (["belki", "h"], False), ([""], False)])
+def test_yes_no_accepts_turkish(monkeypatch, answers, expected):
+    import typer
+
+    import cocganimetbotu.__main__ as cli
+
+    it = iter(answers)
+    monkeypatch.setattr(typer, "prompt", lambda *a, **k: next(it))
+    assert cli._yes_no("soru?") is expected
 
 
 # -- notlar -----------------------------------------------------------------

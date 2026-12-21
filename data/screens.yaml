@@ -39,6 +39,9 @@ screens:
   reward_chest:                # saldiridan sonra cikan "Dokun!" odul sandigi (4 dokunusta acilir)
     any_of: [reward.tap_label, reward.pancakes]
     priority: 15
+  reward_choice:               # "Bir odul sec!" (savasta da acilir); onerilen kartin kosesinde basparmak
+    all_of: [reward.choice_title]
+    priority: 16
   reward_item:                 # sandiktan cikan odul: "Devam et"
     all_of: [reward.continue_button]
     priority: 20

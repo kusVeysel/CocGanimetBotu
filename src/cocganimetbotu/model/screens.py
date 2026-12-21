@@ -23,6 +23,7 @@ class Screen(StrEnum):
     SURRENDER_CONFIRM = "surrender_confirm"  # "Teslim olalim mi?" penceresi
     BATTLE_RESULT = "battle_result"      # "Kazancin" + "Eve Don"
     REWARD_CHEST = "reward_chest"        # "Dokun!" odul sandigi (kullanici izni: acilabilir)
+    REWARD_CHOICE = "reward_choice"      # odul secme kartlari: basparmakli (onerilen) karta dokunulur
     REWARD_ITEM = "reward_item"          # sandiktan cikan odul, "Devam et"
     CONNECTION_LOST = "connection_lost"  # "Baglanti koptu ... TEKRAR DENE" (kurtarma basina tek dokunus)
     # Hesap degistirme (orchestration/accounts.py) ve koy ustunde acilan pencereler

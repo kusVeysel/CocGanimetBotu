@@ -32,6 +32,21 @@ def test_finds_template_at_its_place(tmp_path):
     assert m.find(frame, "test.button") is not None
 
 
+def test_masked_profile_button_found_on_every_account():
+    """Profil dugmesi: icindeki belediye binasi hesaba gore degisir; saydam (maskeli) sablon yalnizca cerceveye
+    bakar ve her hesabin koyunde ayni yerde bulunur."""
+    from cocganimetbotu.imageio import imread
+
+    root = Path(__file__).parents[1]
+    m = TemplateMatcher.load(root / "data/ui_registry.yaml", root, (1280, 720))
+    assert m._mask("home.profile_button") is not None
+    for f in sorted((root / "tests/fixtures/screens/home").glob("*.jpg")):
+        match = m.find(imread(f), "home.profile_button")
+        assert match is not None, f.name
+        x, y = match.center
+        assert abs(x * 1280 - 68) <= 3 and abs(y * 720 - 80) <= 3, f.name
+
+
 def test_finds_shifted_template_inside_roi_but_not_outside(tmp_path):
     frame = _noise(1280, 720)
     rect = Rect.from_px(400, 300, 479, 359, (1280, 720))
@@ -88,3 +103,24 @@ def test_registry_roundtrip_keeps_threshold(tmp_path):
     reg.templates["test.button"].threshold = 0.7
     reg.save(tmp_path / "ui.yaml")
     assert TemplateMatcher.load(tmp_path / "ui.yaml", tmp_path, (1280, 720)).entry("test.button").threshold == 0.7
+
+
+def test_pulsing_thumb_found_at_other_scales():
+    """Odul secimindeki basparmak buyuyup kuculuyor (canli skor 0.85'e dustu): birkac olcekte aranir."""
+    from cocganimetbotu.imageio import imread
+
+    root = Path(__file__).parents[1]
+    m = TemplateMatcher.load(root / "data/ui_registry.yaml", root, (1280, 720))
+    frame = imread(root / "tests/fixtures/screens/reward_choice/choice_1.jpg")
+    assert len(m.find_all(frame, "reward.recommended")) == 1
+    for k in (0.93, 1.07):
+        f = frame.copy()
+        y1, y2, x1, x2 = 170, 270, 400, 510                      # basparmagin cevresi
+        patch = cv2.resize(frame[y1:y2, x1:x2], None, fx=k, fy=k, interpolation=cv2.INTER_LINEAR)
+        ph, pw = patch.shape[:2]
+        cy, cx = (y1 + y2) // 2 - ph // 2, (x1 + x2) // 2 - pw // 2
+        f[cy:cy + ph, cx:cx + pw] = patch
+        tpl = m._template("reward.recommended")
+        single = float(cv2.matchTemplate(f, tpl, cv2.TM_CCOEFF_NORMED).max())
+        found = m.find_all(f, "reward.recommended")
+        assert single < 0.85 and len(found) == 1 and found[0].ok, (k, single)   # tek olcekte kacardi

@@ -27,7 +27,7 @@ def banner(target: str, threshold: int, device: str, accounts: str = "kapalı (t
     grid.add_column()
     grid.add_row("Hedef", target)
     grid.add_row("Eşik", f"{num(threshold)} altın+iksir")
-    grid.add_row("Ordu", "yalnızca Sinsi Goblin, dört kenara rastgele")
+    grid.add_row("Ordu", "Sinsi Goblin dört kenara rastgele, sonra kahramanlar + özellikleri")
     grid.add_row("Hesaplar", accounts)
     grid.add_row("Cihaz", device)
     grid.add_row("Notlar", "notlar/ (uyarı, hata, hesap değişimi)")

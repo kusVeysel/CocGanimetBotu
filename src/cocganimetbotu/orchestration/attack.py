@@ -5,6 +5,7 @@ Saldiri sonuclari yalnizca bellekte tutulur (SessionStats); dosyaya kayit, gorse
 
 from __future__ import annotations
 
+import random
 import time
 from collections import Counter
 from dataclasses import dataclass, field
@@ -16,16 +17,19 @@ from cocganimetbotu.brain.deploy import DeployReport, GoblinDeployer
 from cocganimetbotu.config import AttackConfig
 from cocganimetbotu.console import num
 from cocganimetbotu.model.screens import Screen
-from cocganimetbotu.orchestration.context import BotContext, NavigationError, Observation
+from cocganimetbotu.notes import note
+from cocganimetbotu.orchestration.context import BotContext, NavigationError, Observation, snapshot_saver
 from cocganimetbotu.orchestration.navigator import Navigator
+from cocganimetbotu.orchestration.recovery import MAX_CHOICE_LOOKS, MAX_CHOICE_TAPS
 from cocganimetbotu.perception.deploy_zone import DeployZone
 from cocganimetbotu.perception.digits import DigitReader
 from cocganimetbotu.perception.hud import Loot, read_own_resources, read_result_loot, read_scout_loot
+from cocganimetbotu.perception.troop_bar import read_bar
 
 
 MAX_DEPLOY_FAILURES = 3       # art arda bu kadar saldirida hic birlik birakilamazsa dur
 MAX_PLAUSIBLE_DROP = 200_000   # saldiri sonrasi koy kaynagi bundan fazla dustuyse okuma hatasidir
-END_TEXT = {"ganimet alindi": "ganimet alındı", "degisim yok": "ganimet değişmiyor", "sure": "süre doldu"}
+END_TEXT = {"bekleme bitti": "goblinlerden sonraki bekleme bitti", "sure": "süre doldu"}
 
 
 class Deployer(Protocol):
@@ -68,6 +72,7 @@ class AttackRecord:
     deploy_misses: int = 0                            # hic birlik birakmayan dokunus grubu
     deploy_sides: dict = field(default_factory=dict)  # kenar -> dokunus sayisi
     zone_coverage: float | None = None                # sinir cizgisinin goruldugu yonlerin orani
+    heroes: list[str] = field(default_factory=list)   # birakilip ozelligi kullanilan kahramanlar
 
 
 @dataclass
@@ -110,18 +115,36 @@ class AttackRunner:
         self.cfg = cfg
         self.deployer_factory = deployer_factory or self._default_deployer
         self.stats = SessionStats()
+        self.rng = random.Random()  # savas bitirme beklemesi (testte tohumlanabilir)
         self._deploy_failures = 0   # art arda hic birlik birakilamayan saldiri
+        self._hero_report: tuple | None = None   # son bildirilen kahraman durumu (notlar tekrarlanmasin)
 
     def _default_deployer(self, scout: "ScoutResult") -> Deployer:
         ctx = self.ctx
         zone = DeployZone.from_frame(scout.obs.frame)
         logger.debug("sinir tahmini: kapsama {:.2f}, {} parca", zone.coverage, len(zone.segments))
-        press = self.cfg.deploy_press_ms
+        cfg, rng = self.cfg, self.rng
+
+        def press() -> float:
+            return rng.uniform(*cfg.deploy_press_ms)
+
         return GoblinDeployer(
             zone=zone,
-            tap=lambda p: ctx.tap_field(p, jitter=0.002, press_ms=press),
+            # Goblin noktalari zaten rastgele; kucuk ek kayma. Kart dokunusunun kaymasi (+-10 px) deployer'da.
+            tap=lambda p: ctx.tap_field(p, jitter=0.002, press_ms=press()),
+            tap_card=lambda p: ctx.tap_field(p, jitter=0.0, press_ms=press()),
+            tap_gap_s=cfg.deploy_tap_gap_s,
+            settle_s=cfg.deploy_group_s,
+            chunk=cfg.deploy_chunk,
+            probe_chunk=cfg.deploy_probe_chunk,
+            tail_chunk=cfg.deploy_tail_chunk,
+            hero_settle_s=cfg.hero_settle_s,
+            ability_delay_s=cfg.ability_delay_s,
+            card_spread_px=cfg.card_spread_px,
             grab=lambda t: ctx.capture(after=t),
             reader=self.reader,
+            bar=lambda frame: read_bar(ctx.classifier.matcher, frame),
+            snap=snapshot_saver(),
             clock=ctx.clock,
             sleep=ctx.sleep,
         )
@@ -256,33 +279,51 @@ class AttackRunner:
         record.deploy_sides = dict(rep.sides)
         record.zone_coverage = rep.zone_coverage
         record.deployed, record.deploy_points, record.deploy_seconds = rep.deployed, len(rep.points), round(rep.seconds, 1)
+        record.heroes = list(rep.heroes)
+        if rep.goblin_missing:
+            record.end_reason = "goblin yok"
+            return
+        self._report_heroes(rep)
         if rep.deployed == 0:
             record.end_reason = "konuslandirilamadi"
             logger.warning("hic birlik birakilamadi; savastan cikiliyor")
             return
-        initial = scout.loot.gold_elixir or 1
-        last_key, last_change = None, ctx.clock()
+        # Butun goblinler ve kahramanlar birakildi: araliktan rastgele bir sure bekleyip teslim ol.
+        lo, hi = cfg.end_after_deploy_s
+        wait = self.rng.uniform(lo, hi)
+        end_at = ctx.clock() + wait
+        logger.debug("goblinler bırakıldı; {:.1f} sn sonra teslim olunacak", wait)
+        choice_taps = choice_looks = 0
         while True:
             obs = ctx.observe()
-            elapsed = ctx.clock() - t0
+            now = ctx.clock()
+            elapsed = now - t0
             if obs.screen == Screen.BATTLE_RESULT:
                 record.end_reason = record.end_reason or "savas bitti"
                 break
             if obs.screen == Screen.BATTLE:
-                loot = read_scout_loot(self.reader, obs.frame)
-                key = (loot.gold, loot.elixir, loot.dark) if loot.complete else last_key
-                if key != last_key:
-                    last_key, last_change = key, ctx.clock()
-                still = ctx.clock() - last_change
-                looted = loot.complete and loot.gold_elixir <= cfg.end_when_looted_frac * initial
-                if still >= cfg.end_when_no_change_s or (looted and still >= 5) or elapsed >= cfg.max_battle_s:
-                    record.end_reason = "ganimet alindi" if looted else ("degisim yok" if still >= cfg.end_when_no_change_s else "sure")
-                    logger.info("savaş bitiriliyor: {} ({:.0f} sn)", END_TEXT[record.end_reason], elapsed)
+                if now >= end_at or elapsed >= cfg.max_battle_s:
+                    record.end_reason = "bekleme bitti" if now >= end_at else "sure"
+                    logger.info("savaş bitiriliyor: {} ({:.1f} sn bekleme, savaş {:.0f} sn)",
+                                END_TEXT[record.end_reason], wait, elapsed)
                     self.nav.exit_battle(obs)   # Teslim Ol -> onay penceresi
                     continue
+                ctx.wait(min(0.5, max(0.05, end_at - now)))
+                continue
             elif obs.screen == Screen.SURRENDER_CONFIRM:
                 self.nav.exit_battle(obs)       # Tamam -> sonuc ekrani
                 continue
+            elif obs.screen == Screen.REWARD_CHOICE:
+                # Savas sirasinda (or. Teslim Ol'dan sonra) "Bir odul sec!" acilabilir: onerilen karta dokun.
+                # Basparmak bulunamazsa ya da secim tutmazsa beklenir; ekran suresi dolunca kendiliginden kapanir.
+                if choice_taps < MAX_CHOICE_TAPS and choice_looks < MAX_CHOICE_LOOKS:
+                    if self.nav.recovery.choose_reward(obs):
+                        choice_taps += 1
+                        ctx.wait(1.5)
+                    else:
+                        choice_looks += 1
+                        ctx.wait(0.3)
+                    continue
             elif elapsed >= cfg.max_battle_s + 30:
                 raise NavigationError(f"savas ekrani kayboldu: {obs.screen.value}")
             ctx.wait(1.0)
@@ -302,6 +343,11 @@ class AttackRunner:
             gained = self._read_result()
             record.gained_result = gained.as_dict() if gained else None
         self.nav.goto(Screen.HOME)
+        if record.end_reason == "goblin yok":
+            # Kritik: bu hesapta Sinsi Goblin yok (ordu bos ya da baska birlik). Saldiri sayilmaz; hesap
+            # degistirme aciksa siradaki hesaba gecilir, degilse bot durur.
+            note("Sinsi Goblin kartı bulunamadı; köye dönüldü", level="ERROR")
+            raise AccountExhausted("birlik çubuğunda Sinsi Goblin kartı bulunamadı", "deploy")
         if record.end_reason == "konuslandirilamadi":
             # Saldiri sayilmaz: --attacks hedefi gercek saldirilarla dolsun. Ordu bos/kart yanlissa sonsuza dek
             # arama ucreti odememek icin birkac denemeden sonra durulur.
@@ -311,7 +357,7 @@ class AttackRunner:
                            MAX_DEPLOY_FAILURES)
             if self._deploy_failures >= MAX_DEPLOY_FAILURES:
                 raise AccountExhausted(f"art arda {self._deploy_failures} saldırıda hiç goblin bırakılamadı "
-                                       "(ordu boş ya da ilk kart Sinsi Goblin değil)", "deploy")
+                                       "(dokunulabilir kenar yok ya da birlik çıkmadı)", "deploy")
             return record
         self._deploy_failures = 0
         # Koydeki kaynaklar: saldiri oncesiyle fark = ganimet - arama ucretleri (net).
@@ -335,6 +381,21 @@ class AttackRunner:
             raise AccountExhausted(f"altın ve iksir depoları dolu ({st.full_streak} saldırıdır ganimet eklenmiyor)",
                                    "storage_full")
         return record
+
+    def _report_heroes(self, rep: DeployReport) -> None:
+        """Kahraman uyarilari: bulunamayan ya da birakilamayan kahraman saldiriyi durdurmaz, yalnizca uyarir.
+        Ayni durum her saldiride notlara yeniden yazilmaz."""
+        state = (tuple(rep.heroes_found), tuple(rep.heroes_failed))
+        if not rep.heroes_found:
+            logger.warning("birlik çubuğunda kahraman bulunamadı; yalnızca goblinlerle saldırılıyor")
+        if state == self._hero_report:
+            return
+        self._hero_report = state
+        if not rep.heroes_found:
+            note("kahraman bulunamadı; saldırı yalnızca goblinlerle sürüyor (yeni kahraman/kostüm için "
+                 "hero.<ad> şablonu eklenebilir)", level="WARNING")
+        elif rep.heroes_failed:
+            note("kahraman bırakılamadı: {}", ", ".join(rep.heroes_failed), level="WARNING")
 
     @staticmethod
     def _storage_full(record: AttackRecord) -> list[str] | None:

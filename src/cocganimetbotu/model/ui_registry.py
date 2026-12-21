@@ -26,6 +26,15 @@ class TemplateEntry(BaseModel):
     roi: tuple[float, float, float, float]      # normalize arama bolgesi
     threshold: float = Field(0.85, gt=0.0, le=1.0)
     source_resolution: tuple[int, int]
+    # Boyutu degisebilen ogeler (or. acilirken buyuyen odul kartlari) icin birkac olcekte aranir; en iyisi alinir.
+    scales: tuple[float, ...] = (1.0,)
+
+    @field_validator("scales")
+    @classmethod
+    def _valid_scales(cls, v):
+        if not v or any(not 0.5 <= s <= 2.0 for s in v):
+            raise ValueError("scales: 0.5 ile 2.0 arasinda en az bir olcek olmali")
+        return v
 
     @field_validator("roi")
     @classmethod

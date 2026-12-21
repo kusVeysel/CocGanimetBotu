@@ -6,16 +6,17 @@ Kural (2026-12-21 kullanici karari):
     "tukenmis" sayilir.
   - Butun hesaplar tukenince not birakilip bot durdurulur.
 
-Hesaplar hicbir dosyaya elle yazilmaz (hesap kodlari kisisel bilgidir). Bot acilista "ID DEGISTIR" listesini
-gezer: her satiri herkeste ayni olan "Belediye Binasi:" yazisindan bulur, ustundeki ad yazisinin goruntusunu keser
+Hesaplar hicbir dosyaya elle yazilmaz (hesap kodlari kisisel bilgidir). Bot "ID DEGISTIR" listesini gezer
+(acilista kullanici isterse ya da kayit yoksa; yoksa kayitli goruntuler kullanilir): her satiri herkeste ayni olan "Belediye Binasi:" yazisindan bulur, ustundeki ad yazisinin goruntusunu keser
 ve hesaplari bu goruntulerle tanir. Goruntuler `accounts.store` klasorune (git'e girmez) hesap1.png, hesap2.png...
 olarak yazilir; loglarda ve notlarda hesaplar yalnizca bu sira adlariyla anilir. "DIGER KIMLIKLER" bolumunun
 altindaki satirlar alinmaz.
 
 Yol: koy -> sol ustteki profil -> (gerekirse) Ayarlar sekmesi -> mavi degistir dugmesi -> "ID DEGISTIR" listesi ->
 hesap satiri -> Supercell logosu / yukleme -> (karsilama penceresi, duyurular) -> koy.
-Listede o an hangi hesabin acik oldugu gorunmez; bot girdigi hesabi kendisi takip eder. Baslangictaki hesap
-bilinmez: ilk gecis listedeki ilk hesaba yapilir (baslangic hesabi o ise yeniden yuklenir, zarari yok).
+Listede o an hangi hesabin acik oldugu gorunmez; bot girdigi hesabi kendisi takip eder. Baslangictaki hesabi
+kullanici soyler (farm acilis sorusu / --aktif); soylenmezse ilk gecis listedeki ilk hesaba yapilir (baslangic
+hesabi o ise yeniden yuklenir, zarari yok).
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from loguru import logger
 
 from cocganimetbotu.config import AccountsConfig
 from cocganimetbotu.console import num
-from cocganimetbotu.imageio import imwrite
+from cocganimetbotu.imageio import imread, imwrite
 from cocganimetbotu.model.screens import Screen
 from cocganimetbotu.notes import note
 from cocganimetbotu.orchestration.context import BotContext, NavigationError, Observation
@@ -38,13 +39,18 @@ from cocganimetbotu.orchestration.recovery import Recovery
 from cocganimetbotu.perception.hud import Loot
 from cocganimetbotu.perception.templates import Match
 
-# Sabit noktalar (1280x720'de olculdu)
-PROFILE_POINT = (68 / 1280, 80 / 720)          # sol ustteki belediye binasi simgesi + seviye
-SETTINGS_TAB_POINT = (1012 / 1280, 60 / 720)   # profil penceresinde "Ayarlar" sekmesi
-# Listeyi kaydirma: parmak asagidan yukari -> liste asagi kayar (alttaki hesaplar gorunur).
-SCROLL_DOWN = [(0.78, 0.82), (0.78, 0.30)]
-SCROLL_UP = [(0.78, 0.30), (0.78, 0.82)]
-SCROLL_MS = 700
+# Profil dugmesi (cercevesi; icindeki belediye binasi hesaba gore degisir, maskeli sablon) ve Ayarlar sekmesi
+# sablonla bulunur.
+PROFILE_BUTTON = "home.profile_button"
+SETTINGS_TAB = "profile.settings_tab"
+# Listeyi kaydirma: parmak asagidan yukari -> liste asagi kayar (alttaki hesaplar gorunur). Hat ve sure her
+# kaydirmada liste bolgesinin icinde rastgele secilir.
+SCROLL_DOWN = "asagi"
+SCROLL_UP = "yukari"
+SCROLL_X = (0.66, 0.88)
+SCROLL_LOW_Y = (0.76, 0.86)
+SCROLL_HIGH_Y = (0.26, 0.36)
+SCROLL_MS = (600, 850)
 RELOAD_SCREENS = frozenset({Screen.SUPERCELL_LOGO, Screen.LOADING})
 
 ROW_LABEL = "account_list.row_label"     # "Belediye Binasi:" (her satirda, ad yazisinin iki satir alti)
@@ -58,12 +64,25 @@ LIST_ROI = (0.45, 0.0, 1.0, 1.0)
 SAME_SCORE = 0.97
 SAME_INK = 0.93
 INK_LEVEL = 150                          # bundan koyu pikseller yazi sayilir
-MAX_SCROLLS = 12
+SCROLL_SAFETY = 100     # yalnizca sonsuz donguye karsi; liste sonu/kaymama gorulunce zaten durulur
+LIST_MOVE_DIFF = 3.0    # liste bolgesinde ortalama gri fark bunun altindaysa liste kaymadi (uca gelindi)
 ACCOUNT_PREFIX = "hesap"
 
 
 class AllAccountsExhausted(Exception):
     """Gecilecek hesap kalmadi: hepsi dolu ya da kullanilamaz."""
+
+
+class AccountNotInList(NavigationError):
+    """Kayitli bir hesap listede bulunamadi (hesap cikarilmis olabilir; liste yeniden okunmali)."""
+
+
+def saved_accounts(store: Path | None) -> list[Path]:
+    """`store` klasorundeki kayitli ad goruntuleri, listedeki sirayla (hesap1.png, hesap2.png, ...)."""
+    if store is None or not store.is_dir():
+        return []
+    files = [f for f in store.glob(f"{ACCOUNT_PREFIX}*.png") if f.stem[len(ACCOUNT_PREFIX):].isdigit()]
+    return sorted(files, key=lambda f: int(f.stem[len(ACCOUNT_PREFIX):]))
 
 
 @dataclass
@@ -117,6 +136,18 @@ def ink_overlap(a: np.ndarray, b: np.ndarray, shift: int = 3) -> float:
     return float(best)
 
 
+def list_moved(before: np.ndarray, after: np.ndarray) -> bool:
+    """Kaydirmadan sonra liste gercekten kaydi mi? Kaymadiysa listenin ucuna gelinmistir."""
+    h, w = before.shape[:2]
+    x0 = int(LIST_ROI[0] * w)
+
+    def small(frame: np.ndarray) -> np.ndarray:
+        gray = cv2.cvtColor(frame[:, x0:], cv2.COLOR_BGR2GRAY)
+        return cv2.resize(gray, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA).astype(np.int16)
+
+    return float(np.abs(small(before) - small(after)).mean()) > LIST_MOVE_DIFF
+
+
 class AccountSwitcher:
     """Hesaplari bulur ve hesap degistirme akisini yurutur; her adimi ekranda dogrular."""
 
@@ -151,13 +182,37 @@ class AccountSwitcher:
         values = f" (altın {num(loot.gold)}, iksir {num(loot.elixir)})" if loot is not None else ""
         note("hesap {} tükendi: {}{}", self.label(), reason, values)
 
+    def set_current(self, number: int | None) -> str | None:
+        """Kullanicinin soyledigi acik hesabi (listedeki sirasi, 1'den) isaretler; 0/None: bilinmiyor."""
+        if not number:
+            return None
+        name = f"{ACCOUNT_PREFIX}{number}"
+        if name not in self.accounts:
+            note("açık hesap olarak {}. hesap söylendi ama listede {} hesap var; bilinmiyor sayıldı",
+                 number, len(self.accounts), level="WARNING")
+            return None
+        self.rotation.current = name
+        note("açık hesap: {}", name)
+        return name
+
     def switch_next(self) -> str:
-        """Siradaki tukenmemis hesaba gecer; yoksa AllAccountsExhausted."""
-        target = self.rotation.next_target()
-        if target is None:
-            raise AllAccountsExhausted(f"bütün hesaplar tükendi ({self.rotation.summary()})")
-        note("hesap değiştiriliyor: {} → {}", self.label(), target)
-        self.switch_to(target)
+        """Siradaki tukenmemis hesaba gecer; yoksa AllAccountsExhausted.
+
+        Kayitli bir hesap listede bulunamazsa (hesap cikarilmis) o hesap atlanir ve sonrakine gecilir.
+        """
+        while True:
+            target = self.rotation.next_target()
+            if target is None:
+                raise AllAccountsExhausted(f"bütün hesaplar tükendi ({self.rotation.summary()})")
+            note("hesap değiştiriliyor: {} → {}", self.label(), target)
+            try:
+                self.switch_to(target)
+                break
+            except AccountNotInList as exc:
+                note("{}; bu hesap atlandı (hesaplar yeniden okunmalı: bot açılışında 'evet' deyin)", exc,
+                     level="WARNING")
+                self.rotation.exhausted[target] = "listede bulunamadı"
+                self.recovery.recover()        # acik kalan listeyi ve ayarlari kapat
         self.rotation.current = target
         self.rotation.switches += 1
         self.ctx.count("account_switches")
@@ -173,11 +228,15 @@ class AccountSwitcher:
         ctx = self.ctx
         self._open_list()
         found: list[np.ndarray] = []
-        for step in range(MAX_SCROLLS + 1):
+        obs = None
+        for step in range(SCROLL_SAFETY):
+            prev = obs
             if step:
-                ctx.drag("account_list.scroll", SCROLL_DOWN, SCROLL_MS)
+                self._scroll(SCROLL_DOWN)
                 ctx.wait(0.8)   # kaydirma ataleti
             obs = self._settled_list()
+            if prev is not None and not list_moved(prev.frame, obs.frame):
+                break           # liste kaymadi: sona gelindi
             new = 0
             for crop in self._row_names(obs.frame):
                 if not any(same_account(crop, k) for k in found):
@@ -192,6 +251,17 @@ class AccountSwitcher:
         self.rotation = AccountRotation(names)
         where = self._save()
         note("hesap listesi tarandı: {} hesap bulundu{}", len(names), f" (ad görüntüleri: {where})" if where else "")
+        return names
+
+    def load(self) -> list[str]:
+        """Daha once kaydedilen hesaplari (`store`) okur; liste gezilmez. Kayit yoksa bos liste."""
+        files = saved_accounts(self.store)
+        if not files:
+            return []
+        names = [f.stem for f in files]
+        self.accounts = {f.stem: imread(f) for f in files}
+        self.rotation = AccountRotation(names)
+        note("kayıtlı hesaplar kullanılıyor: {} hesap (liste yeniden okunmadı)", len(names))
         return names
 
     def _row_names(self, frame: np.ndarray) -> list[np.ndarray]:
@@ -261,15 +331,24 @@ class AccountSwitcher:
         ctx.wait(1.0)   # liste sagdan kayarak gelir; satirlar yerine otursun
         return obs
 
+    def _scroll(self, direction: str) -> None:
+        """Listeyi kaydirir: liste bolgesinde rastgele bir dikey hat, rastgele uzunluk ve sure."""
+        rng = self.ctx.rng
+        x = rng.uniform(*SCROLL_X)
+        low = (x + rng.uniform(-0.01, 0.01), rng.uniform(*SCROLL_LOW_Y))
+        high = (x + rng.uniform(-0.01, 0.01), rng.uniform(*SCROLL_HIGH_Y))
+        path = [low, high] if direction == SCROLL_DOWN else [high, low]
+        self.ctx.drag("account_list.scroll", path, int(rng.uniform(*SCROLL_MS)))
+
     def _open_settings(self) -> Observation:
         ctx, t = self.ctx, self.ctx.cfg.transition_timeout_s
         self.nav.goto(Screen.HOME)
-        ctx.tap_point("home.profile_button", PROFILE_POINT)
+        ctx.tap_anchor(PROFILE_BUTTON)
         obs = ctx.wait_for({Screen.SETTINGS, Screen.PROFILE_POPUP}, t)
         if obs is None:
             raise NavigationError("profile dokununca profil penceresi açılmadı")
         if obs.screen == Screen.PROFILE_POPUP:
-            ctx.tap_point("profile.settings_tab", SETTINGS_TAB_POINT)
+            ctx.tap_anchor(SETTINGS_TAB, obs)
             obs = ctx.wait_for({Screen.SETTINGS}, t)
             if obs is None:
                 raise NavigationError("Ayarlar sekmesi açılmadı")
@@ -277,25 +356,31 @@ class AccountSwitcher:
         return ctx.observe()
 
     def _find_row(self, name: str) -> tuple[Observation, tuple[float, float]]:
-        """Hesap satirini listede bulur; gorunmuyorsa once asagi, sonra yukari kaydirir."""
+        """Hesap satirini listede bulur; hesap sayisindan bagimsizdir.
+
+        Once liste sonu ("DIGER KIMLIKLER") gorunene ya da liste kaymayi birakana kadar asagi, bulunamazsa
+        liste kaymayi birakana (en uste gelinene) kadar yukari kaydirilir. Her kaydirmadan sonra liste
+        durana kadar beklenir.
+        """
         ctx = self.ctx
-        moves = [SCROLL_DOWN, SCROLL_DOWN, SCROLL_UP, SCROLL_UP, SCROLL_UP]
-        for move in [None, *moves]:
-            if move is not None:
-                ctx.drag("account_list.scroll", move, SCROLL_MS)
-                ctx.wait(0.8)   # kaydirma ataleti
-            obs = ctx.observe()
-            if obs.screen != Screen.ACCOUNT_LIST:
-                raise NavigationError(f"hesap listesi kapandı ({obs.screen.value})")
-            m = self.locate(obs.frame, name)
-            if m is not None:
-                # Liste hala kayiyor olabilir: ayni yerde ikinci kez gorulmeli.
-                ctx.wait(0.3)
-                obs2 = ctx.observe()
-                m2 = self.locate(obs2.frame, name)
-                if m2 is not None and abs(m2.center[1] - m.center[1]) < 0.01:
-                    return obs2, m2.center
-        raise NavigationError(f"hesap listesinde {name} bulunamadı")
+        obs = self._settled_list()
+        m = self.locate(obs.frame, name)
+        if m is not None:
+            return obs, m.center
+        for move in (SCROLL_DOWN, SCROLL_UP):
+            for _ in range(SCROLL_SAFETY):
+                if move is SCROLL_DOWN and ctx.classifier.matcher.find(obs.frame, LIST_END) is not None:
+                    break                       # asagida baska hesap yok
+                prev = obs
+                self._scroll(move)
+                ctx.wait(0.5)                   # kaydirma ataleti
+                obs = self._settled_list(tries=10)
+                m = self.locate(obs.frame, name)
+                if m is not None:
+                    return obs, m.center
+                if not list_moved(prev.frame, obs.frame):
+                    break                       # bu yonde listenin ucuna gelindi
+        raise AccountNotInList(f"hesap listesinde {name} bulunamadı")
 
     def locate(self, frame: np.ndarray, name: str) -> Match | None:
         """Hesabin ad yazisini karede arar; benzer ama farkli bir ad bu hesap sanilmaz."""

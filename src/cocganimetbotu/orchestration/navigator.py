@@ -78,10 +78,11 @@ class Navigator:
         if s == Screen.BATTLE and obs.cls.matches["battle.end_button"].ok:
             # Yildiz alindiysa "Teslim Ol" yerine "Savasi Bitir" gorunur ve "Savasi bitirelim mi?" onayi acar.
             ctx.tap_anchor("battle.end_button", obs)
-            return ctx.wait_for({Screen.HOME, Screen.BATTLE_RESULT, Screen.SURRENDER_CONFIRM}, t)
+            return ctx.wait_for({Screen.HOME, Screen.BATTLE_RESULT, Screen.SURRENDER_CONFIRM, Screen.REWARD_CHOICE}, t)
         if s == Screen.BATTLE:
+            # Teslim Ol'dan sonra "Bir odul sec!" acilabilir (savas dongusu karta dokunur).
             ctx.tap_anchor("battle.surrender_button", obs)
-            return ctx.wait_for({Screen.SURRENDER_CONFIRM, Screen.BATTLE_RESULT}, t)
+            return ctx.wait_for({Screen.SURRENDER_CONFIRM, Screen.BATTLE_RESULT, Screen.REWARD_CHOICE}, t)
         if s == Screen.SURRENDER_CONFIRM:
             ctx.tap_anchor("dialog.ok_button", obs)
             return ctx.wait_for({Screen.BATTLE_RESULT}, t)

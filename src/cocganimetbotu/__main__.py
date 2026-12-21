@@ -414,11 +414,65 @@ def goto(
     typer.echo(f"ulaşıldı: {obs.cls.describe()}  istatistik: {ctx.stats}")
 
 
+YES = {"e", "evet", "y", "yes"}
+NO = {"h", "hayir", "hayır", "n", "no"}
+
+
+def _yes_no(text: str, default: bool = False) -> bool:
+    """Turkce evet/hayir sorusu (e/evet, h/hayir; y/n de olur). Bos cevap: varsayilan."""
+    hint = "[E/h]" if default else "[e/H]"
+    while True:
+        answer = typer.prompt(f"{text} {hint}", default="", show_default=False).strip().casefold()
+        if not answer:
+            return default
+        if answer in YES:
+            return True
+        if answer in NO:
+            return False
+        typer.echo("Lütfen e (evet) ya da h (hayır) yazın.")
+
+
+def _account_questions(
+    store: Path, rescan: Optional[bool], active: Optional[int], interactive: Optional[bool] = None
+) -> tuple[bool, Optional[int]]:
+    """Acilis sorulari: hesap listesi yeniden okunsun mu, su an acik hesap kacinci?
+
+    Secenekle verilen cevap sorulmaz. Terminal etkilesimli degilse (zamanlanmis gorev) sorulmaz:
+    kayitli hesaplar kullanilir, acik hesap bilinmiyor sayilir.
+    """
+    from cocganimetbotu.orchestration.accounts import saved_accounts
+
+    interactive = sys.stdin.isatty() if interactive is None else interactive
+    saved = len(saved_accounts(store))
+    if rescan is None:
+        if saved == 0:
+            typer.echo("Kayıtlı hesap yok: hesap listesi okunacak.")
+            rescan = True
+        elif interactive:
+            rescan = _yes_no(
+                f"Kayıtlı {saved} hesap var. Hesap listesi yeniden okunsun mu? (hesap ekleyip çıkardıysan evet)",
+                default=False,
+            )
+        else:
+            rescan = False
+    if active is None and interactive:
+        known = None if rescan else saved
+        text = (f"Şu an oyunda açık olan hesap, ID DEĞİŞTİR listesinde kaçıncı? "
+                f"({f'1-{known}' if known else 'sırası'}, 0: bilmiyorum)")
+        while True:
+            active = typer.prompt(text, default=0, type=int)
+            if 0 <= active <= (known or 99):
+                break
+            typer.echo(f"Geçersiz sıra: {active}")
+    return rescan, (active or None)
+
+
 @app.command()
 def switch(
     number: int = typer.Argument(..., min=1, help="Listedeki sırası (1: en üstteki hesap)."),
+    rescan: bool = typer.Option(False, "--tara", help="Kayıtlı hesaplar olsa da hesap listesini yeniden oku."),
 ) -> None:
-    """Saldırmadan yalnızca hesap değiştirir: önce hesap listesini tarar, sonra o sıradaki hesaba geçer."""
+    """Saldırmadan yalnızca hesap değiştirir. Kayıtlı hesap yoksa (ya da --tara) önce listeyi okur."""
     from cocganimetbotu.orchestration import NavigationError, OperatorNeeded
     from cocganimetbotu.orchestration.accounts import ACCOUNT_PREFIX, AccountSwitcher
     from cocganimetbotu.orchestration.navigator import Navigator
@@ -429,8 +483,12 @@ def switch(
         nav = Navigator(ctx)
         sw = AccountSwitcher(ctx, nav, nav.recovery, cfg.accounts, store=cfg.resolve(cfg.accounts.store))
         try:
-            names = sw.discover()
-            typer.echo(f"listede {len(names)} hesap bulundu (ad görüntüleri: {cfg.accounts.store}/)")
+            names = [] if rescan else sw.load()
+            if names:
+                typer.echo(f"kayıtlı {len(names)} hesap kullanılıyor ({cfg.accounts.store}/)")
+            else:
+                names = sw.discover()
+                typer.echo(f"listede {len(names)} hesap bulundu (ad görüntüleri: {cfg.accounts.store}/)")
             name = f"{ACCOUNT_PREFIX}{number}"
             if name not in names:
                 typer.echo(f"listede {number}. hesap yok", err=True)
@@ -447,6 +505,10 @@ def farm(
     attacks: int = typer.Option(0, help="Bu kadar saldırıdan sonra dur (0: sınırsız)."),
     hours: float = typer.Option(0.0, help="Bu kadar saat sonra dur (0: sınırsız)."),
     threshold: Optional[int] = typer.Option(None, help="Altın+iksir eşiği; varsayılan attack.min_gold_elixir."),
+    rescan: Optional[bool] = typer.Option(
+        None, "--tara/--tarama", help="Hesap listesi yeniden okunsun mu (verilirse sorulmaz)."),
+    active: Optional[int] = typer.Option(
+        None, "--aktif", min=0, help="Şu an açık hesabın listedeki sırası, 0: bilinmiyor (verilirse sorulmaz)."),
 ) -> None:
     """Otonom ganimet döngüsü (ara → değerlendir → Sinsi Goblin saldırısı → köy). Ctrl+C ile durur."""
     import threading
@@ -465,9 +527,11 @@ def farm(
     target = " ya da ".join(x for x in limits if x) or "sınırsız (Ctrl+C ile durur)"
     device = f"LDPlayer #{cfg.ldplayer.index} · {cfg.device.capture} {cfg.scrcpy.max_fps} FPS"
     acc = cfg.accounts
-    accounts = (f"açık (hesaplar açılışta listeden bulunur), altın ya da iksir {console.num(acc.switch_at)} "
+    accounts = (f"açık (hesaplar `hesaplar/` kaydından ya da listeden), altın ya da iksir {console.num(acc.switch_at)} "
                 "olunca değişir" if acc.enabled else "kapalı (tek hesap)")
     console.banner(target, cfg.attack.min_gold_elixir, device, accounts)
+    if acc.enabled:
+        rescan, active = _account_questions(cfg.resolve(acc.store), rescan, active)
     setup_notes()
     section("koşu başladı")
     note("hedef: {} · eşik: {} altın+iksir · hesap değiştirme: {} · cihaz: {}", target,
@@ -478,7 +542,8 @@ def farm(
     with _device() as dev:
         ctx = BotContext.from_config(cfg, dev)
         bot = FarmBot(ctx, reader, cfg.attack, max_attacks=attacks or None, max_seconds=hours * 3600 or None,
-                      stop_event=stop, accounts=cfg.accounts, accounts_store=cfg.resolve(acc.store))
+                      stop_event=stop, accounts=cfg.accounts, accounts_store=cfg.resolve(acc.store),
+                      rescan_accounts=bool(rescan), current_account=active)
         try:
             result = bot.run()
         except KeyboardInterrupt:

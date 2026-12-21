@@ -7,7 +7,8 @@
     max_cooldowns kez sogumaya ragmen suren sorun.
 
 Hesap degistirme acikken (accounts.enabled):
-    HOME (ilk kez): hesap listesi gezilip hesaplar bulunur (ikiden azsa hesap degistirme kapanir)
+    HOME (ilk kez): hesap listesi gezilir ya da kayitli hesaplar kullanilir; acik hesap isaretlenir
+                    (ikiden az hesap varsa hesap degistirme kapanir)
     HOME: koyde altin VEYA iksir >= accounts.switch_at -> SWITCH
     ATTACK: depolar dolu / altin rezervi bitti / goblin birakilamiyor (AccountExhausted) -> SWITCH
     SWITCH -> siradaki tukenmemis hesap -> HOME;  hepsi tukendiyse not birakilir -> STOP
@@ -74,6 +75,8 @@ class FarmBot:
         accounts: AccountsConfig | None = None,
         switcher: AccountSwitcher | None = None,
         accounts_store: Path | None = None,
+        rescan_accounts: bool = True,
+        current_account: int | None = None,
     ) -> None:
         self.cooldown_s = cooldown_s
         self.max_cooldowns = max_cooldowns
@@ -86,6 +89,8 @@ class FarmBot:
         if switcher is None and accounts is not None and accounts.enabled:
             switcher = AccountSwitcher(ctx, self.nav, self.recovery, accounts, store=accounts_store)
         self.switcher = switcher
+        self.rescan_accounts = rescan_accounts    # False: kayitli hesaplar (accounts.store) kullanilir
+        self.current_account = current_account    # acik hesabin listedeki sirasi (1'den); None/0: bilinmiyor
         self._min_conf = getattr(attack_cfg, "min_read_confidence", 0.75)
         self.max_attacks = max_attacks
         self.max_seconds = max_seconds
@@ -143,9 +148,15 @@ class FarmBot:
         raise ValueError(state)
 
     def _discover_accounts(self) -> None:
-        """Acilista hesap listesini gezip hesaplari bulur; ikiden azsa hesap degistirmeyi kapatir."""
+        """Acilista hesaplari hazirlar: istenirse ya da kayit yoksa listeyi gezer, yoksa kayitlilari kullanir.
+
+        Ardindan kullanicinin soyledigi acik hesabi isaretler; ikiden az hesap varsa hesap degistirmeyi kapatir.
+        """
         assert self.switcher is not None
-        names = self.switcher.discover()
+        names = [] if self.rescan_accounts else self.switcher.load()
+        if not names:
+            names = self.switcher.discover()
+        self.switcher.set_current(self.current_account)
         if len(names) < 2:
             note("hesap değiştirme kapatıldı: listede {} hesap bulundu (en az 2 gerekir)", len(names),
                  level="WARNING")

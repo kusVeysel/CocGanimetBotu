@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIG_DIR = PROJECT_ROOT / "config"
@@ -71,6 +71,8 @@ class BotConfig(_Strict):
     unknown_grace_s: float = Field(4.0, ge=0)          # tanimsiz ekranda mudahale etmeden once bekleme
     max_back_presses: int = Field(2, ge=0)
     max_app_restarts: int = Field(2, ge=0)
+    tap_spread_px: float = Field(10.0, ge=0, le=30)    # dugmeye dokunurken ortadan en fazla bu kadar (x ve y) kayma
+    wait_jitter: float = Field(0.3, ge=0, le=1)        # her bekleme suresi bu oranda rastgele uzar (0.3: %100-%130)
 
 
 class AttackConfig(_Strict):
@@ -79,11 +81,28 @@ class AttackConfig(_Strict):
     max_next: int = Field(60, ge=1)                   # bir arama oturumunda en fazla "Ileri"
     min_gold_reserve: int = Field(100_000, ge=0)      # altin bunun altina inerse arama yapilmaz
     min_read_confidence: float = Field(0.75, ge=0, le=1)
-    end_when_no_change_s: float = Field(6.0, gt=0)    # kalan ganimet bu kadar degismezse teslim ol
-    end_when_looted_frac: float = Field(0.03, ge=0)   # kalan / ilk ganimet bunun altina inerse 5 sn sonra bitir
+    # butun goblinler ve kahramanlar birakildiktan sonra bu araliktan rastgele bir sure beklenip teslim olunur (sn)
+    end_after_deploy_s: tuple[float, float] = (7.0, 10.0)
     max_battle_s: float = Field(185.0, gt=0)
     stop_when_full_attacks: int = Field(2, ge=0)      # altin+iksir bu kadar saldiridir eklenmiyorsa dur (0: kapali)
-    deploy_press_ms: float = Field(25.0, ge=5)        # goblin birakma dokunusunun basili kalma suresi
+    # Konuslandirma sureleri: hepsi [en az, en cok] araligi; her dokunusta/grupta rastgele secilir.
+    deploy_press_ms: tuple[float, float] = (20.0, 35.0)    # goblin birakma dokunusunun basili kalma suresi
+    deploy_tap_gap_s: tuple[float, float] = (0.03, 0.06)   # iki goblin dokunusu arasi
+    deploy_group_s: tuple[float, float] = (0.2, 0.35)      # her goblin grubundan sonra (sayac kontrolu oncesi)
+    deploy_chunk: tuple[int, int] = (8, 12)                # bir gruptaki goblin dokunusu
+    deploy_probe_chunk: tuple[int, int] = (3, 5)           # kenarda birlik cikmazken deneme grubu
+    deploy_tail_chunk: tuple[int, int] = (2, 4)            # paylar bitip kart bosalmadiysa kalan gruplar
+    hero_settle_s: tuple[float, float] = (0.5, 0.8)        # kahraman birakildiktan sonra kontrol oncesi
+    ability_delay_s: tuple[float, float] = (0.8, 1.4)      # kahramanlar birakildiktan sonra ozellikler oncesi
+    card_spread_px: float = Field(10.0, ge=0, le=30)       # karta dokunurken ortadan en fazla bu kadar kayma
+
+    @field_validator("end_after_deploy_s", "deploy_press_ms", "deploy_tap_gap_s", "deploy_group_s", "deploy_chunk",
+                     "deploy_probe_chunk", "deploy_tail_chunk", "hero_settle_s", "ability_delay_s")
+    @classmethod
+    def _range(cls, v, info):
+        if not 0 <= v[0] <= v[1]:
+            raise ValueError(f"{info.field_name}: [en az, en cok] olmali, 0 <= en az <= en cok")
+        return v
 
 
 class AccountsConfig(_Strict):
@@ -92,8 +111,9 @@ class AccountsConfig(_Strict):
     Koydeki altin VEYA iksir `switch_at`e ulasinca siradaki hesaba gecilir; girilen hesap da doluysa yine gecilir.
     Butun hesaplar doluysa not birakilip bot durdurulur.
 
-    Hesaplar ayarlara yazilmaz: bot acilista Supercell ID listesini kendisi gezer, her satirin ad goruntusunu
-    `store` klasorune (git'e girmez) hesap1.png, hesap2.png... olarak kaydeder ve hesaplari bu goruntulerle tanir.
+    Hesaplar ayarlara yazilmaz: bot Supercell ID listesini kendisi gezer, her satirin ad goruntusunu `store`
+    klasorune (git'e girmez) hesap1.png, hesap2.png... olarak kaydeder ve hesaplari bu goruntulerle tanir.
+    Liste, kullanici istediginde ya da kayit yoksa yeniden okunur; yoksa kayitli goruntuler kullanilir.
     """
 
     enabled: bool = False

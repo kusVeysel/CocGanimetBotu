@@ -1,4 +1,7 @@
-"""Sinsi Goblin konuslandirma: haritanin dort kenarina, kirmizi sinirin hemen disinda rastgele noktalara.
+"""Sinsi Goblin ve kahraman konuslandirma: haritanin dort kenarina, kirmizi sinirin hemen disinda rastgele noktalara.
+
+  - Kartlar birlik cubugunda sablonla bulunur (perception/troop_bar.py); hicbir kart konumu ya da sirasi sabit
+    degildir. Goblin karti yoksa konuslandirma yapilmaz (DeployReport.goblin_missing).
 
   - Kenarlar ve kenar uzerindeki noktalar her saldirida rastgele; her kenar goblinlerin dortte birini alir.
   - Sinir, kesif karesindeki ince kirmizi cizgiden (DeployZone) okunur; cizgi gorulmeyen acida tahmin + pay.
@@ -6,6 +9,13 @@
     GORUNTUSUNUN degismesinden anlasilir (kucuk rakamlari okumak guvenilir degil). Bir kenarda hic birlik
     cikmazsa o kenar disari kayar.
   - Kart griye donunce tum birlikler birakilmistir.
+  - Goblinlerden sonra kahramanlar AYNI YERE birakilir: goblinlerin cikabildigi noktalardan rastgele biri secilir,
+    her kahraman onun +-10 px cevresinde rastgele bir noktaya. Kart secilince secim oturana kadar beklenir;
+    birakildigi, secimin kalkmasi VE kart resminin degismesinden anlasilir. Tutmazsa yeni rastgele bir yer
+    secilir (sonraki kahramanlar da oraya). Hepsi birakilinca her kahramanin kartina bir kez dokunularak
+    ozelligi kullanilir. Kahraman bulunamazsa ya da birakilamazsa yalnizca uyari verilir.
+  - Sureler ve grup boylari sabit degil: her dokunusta/grupta verilen araliktan rastgele secilir. Karta dokunus
+    kartin ortasinin +-card_spread_px (10 px) cevresinde rastgele bir noktaya yapilir.
 Denenip birakilanlar (2026-11-30): sabit yonlerde tek nokta / yay (zone, yayma), surukleme, depolara yonelik
 hedefleme ve bina basi kucuk gruplar.
 """
@@ -25,6 +35,15 @@ from loguru import logger
 from cocganimetbotu.geometry import NPoint, Rect
 from cocganimetbotu.perception.deploy_zone import DeployZone
 from cocganimetbotu.perception.digits import DigitReader, text_mask
+from cocganimetbotu.perception.troop_bar import (
+    COUNT_BOX,
+    FACE_BOX,
+    SELECT_EDGE_X,
+    SELECT_EDGE_Y,
+    Card,
+    TroopBar,
+    card_empty,
+)
 
 REF = (1280, 720)
 
@@ -44,16 +63,11 @@ NO_TAP_ZONES: tuple[Rect, ...] = (
 )
 SCREEN_MARGIN = 12 / REF[0]
 
-# Birlik cubugundaki kartlar: 0. kart Sinsi Goblin.
-_SLOT_X = (132, 239, 346, 443, 540, 637, 744, 841, 948)
-SLOT_CENTERS: tuple[NPoint, ...] = tuple((x / REF[0], 652 / REF[1]) for x in _SLOT_X)
-SLOT_COUNT_ROIS: tuple[Rect, ...] = tuple(_r(x - 14, 596, x + 45, 621) for x in _SLOT_X)
-SLOT_CARD_ROIS: tuple[Rect, ...] = tuple(_r(x - 30, 622, x + 30, 680) for x in _SLOT_X)
-
 # Kesif kamerasinda koy haritasinin merkezi.
 MAP_CENTER: NPoint = (640 / REF[0], 318 / REF[1])
 CHANGE_PIXELS = 12      # sayac maskesinde bu kadar piksel degisirse birlik birakilmistir
-EMPTY_SATURATION = 18   # bos (gri) kartin ortalama doygunlugu bunun altinda
+CARD_CHANGE = 12.0      # kart resminde ortalama renk farki: secili <-> secili degil ~25, ayni durum < 4
+CARD_STILL = 5.0        # art arda iki karede kart resmi bundan az degisiyorsa animasyon bitmistir
 
 
 def tappable(p: NPoint) -> bool:
@@ -63,24 +77,56 @@ def tappable(p: NPoint) -> bool:
     return not any(z.contains(p) for z in NO_TAP_ZONES)
 
 
-def count_signature(frame: np.ndarray, slot: int) -> np.ndarray:
-    x1, y1, x2, y2 = SLOT_COUNT_ROIS[slot].to_px((frame.shape[1], frame.shape[0]))
+def count_roi(frame: np.ndarray, card: Card) -> Rect:
+    """Kartin "x117" sayacinin bolgesi (normalize)."""
+    h, w = frame.shape[:2]
+    x1, y1, x2, y2 = card.box(frame, COUNT_BOX)
+    return Rect.from_px(x1, y1, x2 - 1, y2 - 1, (w, h))
+
+
+def count_signature(frame: np.ndarray, card: Card) -> np.ndarray:
+    x1, y1, x2, y2 = card.box(frame, COUNT_BOX)
     return text_mask(frame[y1:y2, x1:x2], "white") > 0
 
 
-def slot_empty(frame: np.ndarray, slot: int) -> bool:
+def slot_empty(frame: np.ndarray, card: Card) -> bool:
     """Bos kart gri tonludur (doygunluk ~0); dolu kart ~110."""
-    x1, y1, x2, y2 = SLOT_CARD_ROIS[slot].to_px((frame.shape[1], frame.shape[0]))
-    card = frame[y1:y2, x1:x2].astype(np.int16)
-    return bool((card.max(axis=2) - card.min(axis=2)).mean() < EMPTY_SATURATION)
+    return card_empty(frame, card)
 
 
-def slot_selected(frame: np.ndarray, slot: int) -> bool:
+def _edge_strip(frame: np.ndarray, card: Card, x1: int, x2: int) -> float:
+    bx1, by1, bx2, by2 = card.box(frame, (x1, SELECT_EDGE_Y[0], x2 + 1, SELECT_EDGE_Y[1]))
+    strip = frame[by1:by2, bx1:bx2].astype(np.int16)
+    return float(strip.min(axis=2).mean(axis=0).max()) if strip.size else 0.0
+
+
+def selected_edge(frame: np.ndarray, card: Card) -> float:
+    """Secili kartin ince (2-3 px) beyaz cercevesi: sol VE sag kenar seridindeki en beyaz sutun (sutun boyunca
+    ortalama en kucuk kanal). Secili kart ~245, degilse en fazla ~110. Iki kenar birden aranir: secili kart
+    buyudugu icin sag cercevesi komsu kartin sol seridine tasiyor."""
+    lo, hi = SELECT_EDGE_X
+    return min(_edge_strip(frame, card, -hi, -lo), _edge_strip(frame, card, lo, hi))
+
+
+def slot_selected(frame: np.ndarray, card: Card) -> bool:
     """Secili kartin sol kenari beyaz cerceve olur (min kanal ~250); secili degilken ~10."""
-    h, w = frame.shape[:2]
-    x = int((_SLOT_X[slot] - 48) * w / REF[0])
-    col = frame[int(610 * h / REF[1]):int(700 * h / REF[1]), x].astype(np.int16)
-    return bool(col.min(axis=1).mean() > 180)
+    return selected_edge(frame, card) > 180
+
+
+def card_face(frame: np.ndarray, card: Card) -> np.ndarray:
+    x1, y1, x2, y2 = card.box(frame, FACE_BOX)
+    return frame[y1:y2, x1:x2].astype(np.int16)
+
+
+def face_diff(before: np.ndarray, frame: np.ndarray, card: Card) -> float:
+    """Kart resminin `before`a gore ortalama renk farki."""
+    after = card_face(frame, card)
+    return float(np.abs(after - before).mean()) if before.shape == after.shape else 255.0
+
+
+def card_changed(before: np.ndarray, frame: np.ndarray, card: Card, limit: float = None) -> bool:
+    """Kart resmi `before`dan belirgin farkli mi (secim kalkti / kahraman birakildi)?"""
+    return face_diff(before, frame, card) > (CARD_CHANGE if limit is None else limit)
 
 
 # Haritanin dort kenari: ekran acisi araligi (derece; 0 = sag kose, 90 = alt kose, y asagi dogru).
@@ -123,6 +169,11 @@ class DeployReport:
     zone_coverage: float | None = None   # yanlis (us icindeki) cizgiler ayiklandiktan sonra
     zone_rejected: float = 0.0           # us icinde kaldigi icin cizgi sayilmayan yonlerin orani
     seconds: float = 0.0
+    goblin_missing: bool = False         # cubukta (renkli) Sinsi Goblin karti bulunamadi
+    heroes_found: list[str] = field(default_factory=list)
+    heroes: list[str] = field(default_factory=list)          # birakilan kahramanlar
+    heroes_failed: list[str] = field(default_factory=list)   # bulunan ama birakilamayan kahramanlar
+    abilities: list[str] = field(default_factory=list)       # ozelligine dokunulan kahramanlar
 
     @property
     def deployed(self) -> int:
@@ -145,7 +196,7 @@ class GoblinDeployer:
     - Dokunuslar chunk buyuklugunde gruplar halinde, beklemeden yapilir. Her gruptan sonra kart sayacinin
       goruntusune bakilir: hic degismediyse o kenar yasak bolgeye dokunuyordur, step_out_px disari kayar ve
       baska bir kenarda birlik cikan derinlige (eskenar dortgen orani) atlar; birlik cikana kadar kucuk
-      (probe_chunk) gruplarla dokunur. Kart griye donunce biter.
+      (probe_chunk, 3-5) gruplarla dokunur. Kart griye donunce biter.
     """
 
     def __init__(
@@ -153,23 +204,33 @@ class GoblinDeployer:
         tap: Callable[[NPoint], None],
         grab: Callable[[float], np.ndarray],
         reader: DigitReader,
+        bar: Callable[[np.ndarray], TroopBar],
         zone: DeployZone | None = None,
-        slot: int = 0,
-        settle_s: float = 0.16,
+        settle_s: float | tuple[float, float] = (0.2, 0.35),
         default_count: int = 117,
-        chunk: int = 10,
+        chunk: int | tuple[int, int] = (8, 12),
         margin_px: float = 12.0,
         blind_margin_px: float = 40.0,
         depth_px: float = 24.0,
         step_out_px: float = 30.0,
         max_side_misses: int = 5,
         hull_slack_px: float = 20.0,
-        tap_gap_s: float = 0.015,
+        tap_gap_s: float | tuple[float, float] = (0.03, 0.06),
         min_zone_coverage: float = 0.2,
         min_line_ratio: float = 0.9,
         max_ratio: float = 1.5,
         blind_ratio: float = 1.22,
-        probe_chunk: int = 4,
+        probe_chunk: int | tuple[int, int] = (3, 5),
+        tail_chunk: int | tuple[int, int] = (2, 4),
+        select_wait_s: float | tuple[float, float] = (0.2, 0.3),
+        select_poll_s: float | tuple[float, float] = (0.1, 0.15),
+        hero_tries: int = 3,
+        hero_settle_s: float | tuple[float, float] = (0.5, 0.8),
+        hero_spread_px: float = 10.0,
+        ability_delay_s: float | tuple[float, float] = (0.8, 1.4),
+        card_spread_px: float = 10.0,
+        tap_card: Callable[[NPoint], None] | None = None,
+        snap: Callable[[str, np.ndarray], None] | None = None,
         rng: random.Random | None = None,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
@@ -184,12 +245,23 @@ class GoblinDeployer:
             zone = kept
         self.zone = zone if zone is not None and zone.coverage >= min_zone_coverage else None
         self.probe_chunk = probe_chunk
+        self.tail_chunk = tail_chunk
+        self.select_wait_s = select_wait_s    # karta dokunduktan sonra ilk kareye kadar (en az; kisalmaz)
+        self.select_poll_s = select_poll_s    # secim oturana kadar kareler arasi
         self.max_ratio = max_ratio
         self.blind_ratio = blind_ratio
         self.tap = tap
+        self.tap_card = tap_card or tap   # birlik cubugundaki karta dokunus (konum kaymasi burada eklenir)
+        self.card_spread_px = card_spread_px
         self.grab = grab          # grab(after_ts) -> bu andan sonra uretilmis kare
         self.reader = reader
-        self.slot = slot
+        self.bar = bar            # bar(kare) -> cubuktaki kartlar (sablonla)
+        self.card: Card | None = None
+        self.hero_tries = hero_tries
+        self.hero_settle_s = hero_settle_s
+        self.hero_spread_px = hero_spread_px
+        self.snap = snap          # snap(ad, kare): teshis icin kare kaydi (istege bagli)
+        self.ability_delay_s = ability_delay_s
         self.settle_s = settle_s
         self.default_count = default_count
         self.chunk = chunk
@@ -209,22 +281,34 @@ class GoblinDeployer:
     def _frame(self) -> np.ndarray:
         return self.grab(self.clock())
 
+    def _pick(self, v: float | tuple[float, float]) -> float:
+        """Sure: aralik verildiyse her seferinde rastgele."""
+        return self.rng.uniform(*v) if isinstance(v, tuple) else float(v)
+
+    def _pick_int(self, v: int | tuple[int, int]) -> int:
+        return self.rng.randint(*v) if isinstance(v, tuple) else int(v)
+
+    def _press_card(self, card: Card) -> None:
+        """Karta, ortasinin +-card_spread_px cevresinde rastgele bir noktadan dokunur."""
+        r = self.card_spread_px
+        self.tap_card(((card.x + self.rng.uniform(-r, r)) / REF[0], (card.y + self.rng.uniform(-r, r)) / REF[1]))
+
     def _select_slot(self, max_wait_s: float = 1.2) -> np.ndarray:
         """Karti secer ve kalkma animasyonu bitene kadar bekler.
 
         Secili kart birkac kare boyunca yukari kayar; taban imza animasyon ortasinda alinirsa sayac "degisti"
         gorunur. Iki ardisik karede imza ayni ve kart secili gorunene kadar beklenir.
         """
-        self.tap(SLOT_CENTERS[self.slot])
-        self.sleep(0.2)
+        self._press_card(self.card)
+        self.sleep(self._pick(self.select_wait_s))
         frame = self._frame()
-        sig = count_signature(frame, self.slot)
+        sig = count_signature(frame, self.card)
         t_end = self.clock() + max_wait_s
         while self.clock() < t_end:
-            self.sleep(0.1)
+            self.sleep(self._pick(self.select_poll_s))
             nxt = self._frame()
-            nsig = count_signature(nxt, self.slot)
-            if int((nsig ^ sig).sum()) < CHANGE_PIXELS // 2 and slot_selected(nxt, self.slot):
+            nsig = count_signature(nxt, self.card)
+            if int((nsig ^ sig).sum()) < CHANGE_PIXELS // 2 and slot_selected(nxt, self.card):
                 return nxt
             frame, sig = nxt, nsig
         logger.warning("kart secimi {:.1f} sn icinde oturmadi; son kare taban alindi", max_wait_s)
@@ -295,11 +379,16 @@ class GoblinDeployer:
         rep = DeployReport()
         # Sayi kart SECILMEDEN okunur: secili kart birkac piksel yukari kalkar ve rakamlarin ustu kesilir.
         frame = self._frame()
-        if slot_empty(frame, self.slot):
-            logger.warning("birlik karti bos; konuslandirma yapilmiyor")
-            rep.empty = True
+        bar = self.bar(frame)
+        rep.heroes_found = [h.label for h in bar.heroes]
+        if bar.goblin is None or slot_empty(frame, bar.goblin):
+            logger.error("birlik çubuğunda Sinsi Goblin kartı bulunamadı (ya da kart boş); konuşlandırma yapılmıyor")
+            rep.goblin_missing = True
             return rep
-        r = self.reader.read(frame, SLOT_COUNT_ROIS[self.slot], "white")
+        self.card = bar.goblin
+        logger.debug("goblin kartı x={:.0f} (skor {:.2f}); kahramanlar: {}", self.card.x, self.card.score,
+                     ", ".join(f"{h.label} x={h.x:.0f}" for h in bar.heroes) or "yok")
+        r = self.reader.read(frame, count_roi(frame, self.card), "white")
         # Tek haneli okuma supheli (kirpilmis sayi): bilinmiyor say.
         rep.initial = r.value if r.ok and r.confidence >= 0.7 and len(r.text) >= 2 else None
         total = rep.initial or self.default_count
@@ -310,7 +399,7 @@ class GoblinDeployer:
             logger.warning("dokunulabilir kenar yok; konuslandirma yapilmiyor")
             return rep
         frame = self._select_slot()
-        sig = count_signature(frame, self.slot)
+        sig = count_signature(frame, self.card)
         quota = {k: total // len(live) + (1 if i < total % len(live) else 0) for i, k in enumerate(live)}
         extra = {k: 0.0 for k in live}
         misses = {k: 0 for k in live}
@@ -334,23 +423,26 @@ class GoblinDeployer:
             for k in order:
                 if rep.empty or rep.taps >= budget:
                     break
-                # Paylar bitince kalan sayisi bilinmez: kart bosaldiktan sonra fazladan dokunmamak icin ucer ucer.
-                n = 3 if spent else min(self.probe_chunk if probing[k] else self.chunk, quota[k])
+                # Paylar bitince kalan sayisi bilinmez: kart bosaldiktan sonra fazladan dokunmamak icin kucuk gruplar.
+                if spent:
+                    n = self._pick_int(self.tail_chunk)
+                else:
+                    n = min(self._pick_int(self.probe_chunk if probing[k] else self.chunk), quota[k])
                 if n <= 0:
                     continue
                 pts = [p for p in (self._random_point(k, extra[k], floor[k]) for _ in range(n)) if p is not None]
                 for p in pts:
                     self.tap(p)
-                    self.sleep(self.tap_gap_s)
+                    self.sleep(self._pick(self.tap_gap_s))
                 name = SIDES[k][0]
                 rep.taps += len(pts)
                 rep.points.extend(pts)
                 rep.sides[name] = rep.sides.get(name, 0) + len(pts)
                 quota[k] -= len(pts)
-                self.sleep(self.settle_s)
+                self.sleep(self._pick(self.settle_s))
                 frame = self._frame()
-                new = count_signature(frame, self.slot)
-                rep.empty = slot_empty(frame, self.slot)
+                new = count_signature(frame, self.card)
+                rep.empty = slot_empty(frame, self.card)
                 if pts and (rep.empty or int((new ^ sig).sum()) >= CHANGE_PIXELS):
                     rep.hits += len(pts)
                     hit_ratios.append(float(np.median([_ratio(p) for p in pts])))
@@ -378,9 +470,106 @@ class GoblinDeployer:
                             quota[j] += max(quota[k], 0) // len(live)
                         quota[k] = 0
                 sig = new
-        rep.seconds = self.clock() - t0
         logger.info("goblinler bırakıldı: {} goblin, 4 kenara {} dokunuş, {:.1f} sn{}",
-                    rep.deployed, rep.taps, rep.seconds, "" if rep.empty else " (kart boşalmadı)")
+                    rep.deployed, rep.taps, self.clock() - t0, "" if rep.empty else " (kart boşalmadı)")
         logger.debug("kenarlar: {}; {} bos grup, {} ek tur", ", ".join(f"{k} {v}" for k, v in rep.sides.items()),
                      rep.misses, rep.tail_rounds)
+        if rep.hits:
+            self._deploy_heroes(rep, bar.heroes)
+        rep.seconds = self.clock() - t0
         return rep
+
+    def _hero_anchor(self, good: list[NPoint]) -> NPoint | None:
+        """Kahramanlarin birakilacagi yer: goblinlerin cikabildigi noktalardan biri; yoksa herhangi bir kenarda."""
+        if good:
+            return self.rng.choice(good)
+        sides = list(range(len(SIDES)))
+        self.rng.shuffle(sides)
+        return next((p for p in (self._random_point(k, 0.0) for k in sides) if p is not None), None)
+
+    def _near(self, anchor: NPoint) -> NPoint:
+        """Yerin +-hero_spread_px cevresinde rastgele, dokunulabilir bir nokta (bulunamazsa yerin kendisi)."""
+        for _ in range(20):
+            p = (anchor[0] + self.rng.uniform(-self.hero_spread_px, self.hero_spread_px) / REF[0],
+                 anchor[1] + self.rng.uniform(-self.hero_spread_px, self.hero_spread_px) / REF[1])
+            if tappable(p):
+                return p
+        return anchor
+
+    def _select_card(self, card: Card, max_wait_s: float = 1.2) -> np.ndarray | None:
+        """Karta dokunur; kart secili gorunene ve resmi iki karede ayni kalana kadar bekler (kalkma animasyonu)."""
+        if self.snap:
+            self.snap(f"{card.label}-0once", self._frame())
+        self._press_card(card)
+        self.sleep(self._pick(self.select_wait_s))
+        prev = self._frame()
+        t_end = self.clock() + max_wait_s
+        i = 0
+        while self.clock() < t_end:
+            self.sleep(self._pick(self.select_poll_s))
+            frame = self._frame()
+            i += 1
+            sel, still = slot_selected(frame, card), face_diff(card_face(prev, card), frame, card)
+            logger.debug("kahraman {} secim karesi {}: cerceve {:.0f}, secili {}, kart farki {:.1f}", card.label, i,
+                         selected_edge(frame, card), sel, still)
+            if self.snap and i <= 6:
+                self.snap(f"{card.label}-secim{i}", frame)
+            if sel and still < CARD_STILL:
+                return frame
+            prev = frame
+        return None
+
+    def _deploy_heroes(self, rep: DeployReport, heroes: list[Card]) -> None:
+        """Bulunan kahramanlari ayni yere (+-10 px) birakir, sonra her birinin kartina bir kez dokunup ozelligini
+        kullanir. Birakildigi, secimin kalkmasi ve kart resminin degismesinden anlasilir."""
+        if not heroes:
+            return
+        missed = set(rep.missed)
+        good = [p for p in rep.points if p not in missed]
+        anchor = self._hero_anchor(good)
+        deployed: list[Card] = []
+        for card in heroes:
+            selected = self._select_card(card)
+            if selected is None:
+                rep.heroes_failed.append(card.label)
+                logger.warning("kahraman kartı seçilemedi: {}", card.label)
+                continue
+            if self.snap:
+                self.snap(f"{card.label}-secili", selected)
+            base = card_face(selected, card)
+            ok = False
+            for attempt in range(self.hero_tries):
+                if anchor is None:
+                    break
+                p = self._near(anchor)
+                self.tap(p)
+                rep.points.append(p)
+                self.sleep(self._pick(self.hero_settle_s))
+                frame = self._frame()
+                diff = face_diff(base, frame, card)
+                still_selected = slot_selected(frame, card)
+                if self.snap:
+                    self.snap(f"{card.label}-birakma{attempt + 1}", frame)
+                logger.debug("kahraman {}: deneme {}, kart farki {:.1f}, hala secili: {}", card.label, attempt + 1,
+                             diff, still_selected)
+                if diff > CARD_CHANGE and not still_selected:
+                    ok = True
+                    break
+                # Bu yer tutmadi (yasak bolge): yeni rastgele bir yer; sonraki kahramanlar da oraya.
+                if anchor in good and len(good) > 1:
+                    good.remove(anchor)
+                anchor = self._hero_anchor(good)
+            if ok:
+                deployed.append(card)
+                rep.heroes.append(card.label)
+            else:
+                rep.heroes_failed.append(card.label)
+                logger.warning("kahraman bırakılamadı: {} ({} deneme)", card.label, self.hero_tries)
+        if not deployed:
+            return
+        self.sleep(self._pick(self.ability_delay_s))
+        for card in deployed:
+            self._press_card(card)                  # birakilmis kahramanin kartina dokunmak ozelligini kullanir
+            rep.abilities.append(card.label)
+            self.sleep(self.rng.uniform(0.1, 0.3))
+        logger.info("kahramanlar bırakıldı ve özellikleri kullanıldı: {}", ", ".join(rep.heroes))

@@ -13,7 +13,7 @@ from cocganimetbotu.config import CONFIG_DIR, AttackConfig, load_config
 from cocganimetbotu.device.fake_device import FakeDevice, Scenario
 from cocganimetbotu.model.screens import Screen
 from cocganimetbotu.orchestration import BotContext
-from cocganimetbotu.orchestration.attack import AttackRunner, StopFarming
+from cocganimetbotu.orchestration.attack import AccountExhausted, AttackRunner, StopFarming
 from cocganimetbotu.orchestration.farm import FarmBot, FarmState
 from cocganimetbotu.orchestration.navigator import Navigator
 from cocganimetbotu.imageio import imread
@@ -107,10 +107,12 @@ def scenario(rects, start="home", **overrides) -> dict:
 class FakeDeployer:
     """Konuslandirmayi taklit eder: kesiften savas ekranina gecer."""
 
-    def __init__(self, dev: FakeDevice, deployed: int = 117) -> None:
-        self.dev, self.deployed = dev, deployed
+    def __init__(self, dev: FakeDevice, deployed: int = 117, goblin_missing: bool = False) -> None:
+        self.dev, self.deployed, self.goblin_missing = dev, deployed, goblin_missing
 
     def deploy(self) -> DeployReport:
+        if self.goblin_missing:
+            return DeployReport(goblin_missing=True)
         if self.deployed:
             self.dev._go("battle")
         return DeployReport(initial=117, empty=bool(self.deployed), taps=self.deployed, hits=self.deployed,
@@ -118,12 +120,12 @@ class FakeDeployer:
                             sides={"sol ust": self.deployed} if self.deployed else {})
 
 
-def make(cfg, reader, rects, attack: AttackConfig | None = None, deployed: int = 117, **kw):
+def make(cfg, reader, rects, attack: AttackConfig | None = None, deployed: int = 117, goblin_missing=False, **kw):
     clock = FakeClock()
     dev = FakeDevice(Scenario.model_validate(scenario(rects, **kw)), clock=clock)
     ctx = BotContext.from_config(cfg, dev, clock=clock, sleep=clock.sleep)
     nav = Navigator(ctx)
-    runner = AttackRunner(ctx, nav, reader, attack or cfg.attack, deployer_factory=lambda scout: FakeDeployer(dev, deployed))
+    runner = AttackRunner(ctx, nav, reader, attack or cfg.attack, deployer_factory=lambda scout: FakeDeployer(dev, deployed, goblin_missing))
     return dev, ctx, nav, runner, clock
 
 
@@ -139,10 +141,27 @@ def test_attack_once_full_flow(cfg, reader, rects):
     assert rec.gained_result == {"gold": 1117950, "elixir": 1032180, "dark": 9620, "confidence": pytest.approx(1.0)}
     # koy kaynaklari: 1565346 -> 2683296
     assert rec.gained_resources == {"gold": 2683296 - 1565346, "elixir": 3691330 - 2659150, "dark": 39882 - 30262}
-    assert rec.end_reason == "ganimet alindi"
+    assert rec.end_reason == "bekleme bitti"
     assert dev.current_screen == "home_after"
     assert tapped(dev) == ["home", "attack", "army_attack", "scout_low", "battle", "confirm", "result"]
     assert runner.stats.attacks == 1 and runner.stats.gold == 1117950
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_battle_ends_randomly_7_to_10_s_after_deploy(cfg, reader, rects, seed):
+    dev, ctx, nav, runner, clock = make(cfg, reader, rects)
+    runner.rng.seed(seed)
+    rec = runner.attack_once()
+    assert rec.end_reason == "bekleme bitti"
+    # FakeDeployer aninda biter: savas suresi = bekleme + teslim dokunuslari
+    assert 7.0 <= rec.battle_seconds <= 10.0 + 1.5
+
+
+def test_end_after_deploy_range_validated(cfg):
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        cfg.attack.model_validate({**cfg.attack.model_dump(), "end_after_deploy_s": (6, 3)})
+    assert cfg.attack.end_after_deploy_s == (7.0, 10.0)
 
 
 def test_threshold_controls_next(cfg, reader, rects):
@@ -168,6 +187,16 @@ def test_no_deploy_ends_without_surrender(cfg, reader, rects):
     assert "battle" not in tapped(dev) and "confirm" not in tapped(dev)   # teslim olunmadi, kalkan bozulmadi
     assert dev.current_screen == "home"
     assert runner.stats.attacks == 0 and runner.stats.history == []     # basarisiz saldiri sayilmaz
+
+
+def test_missing_goblin_returns_home_and_exhausts_account(cfg, reader, rects):
+    dev, ctx, nav, runner, clock = make(cfg, reader, rects, goblin_missing=True)
+    with pytest.raises(AccountExhausted) as exc:
+        runner.attack_once()
+    assert exc.value.kind == "deploy" and "Sinsi Goblin" in str(exc.value)
+    assert dev.current_screen == "home"                                 # koye donuldu
+    assert "battle" not in tapped(dev) and "confirm" not in tapped(dev)   # teslim olunmadi
+    assert runner.stats.attacks == 0
 
 
 def test_repeated_no_deploy_stops_farming(cfg, reader, rects):
@@ -363,4 +392,25 @@ def test_default_deployer_uses_context_paths(cfg, reader, rects):
     obs = ctx.observe()
     d = runner._default_deployer(ScoutResult(obs, Loot(1, 1, 1, 1.0), Loot(1, 1, 1, 1.0)))
     d.tap((0.5, 0.1))
-    assert calls == [cfg.attack.deploy_press_ms] and d.grab(0.0).shape == (720, 1280, 3)
+    d.tap_card((0.5, 0.9))
+    lo, hi = cfg.attack.deploy_press_ms
+    assert len(calls) == 2 and all(lo <= c <= hi for c in calls)   # basili kalma suresi her dokunusta rastgele
+    assert d.grab(0.0).shape == (720, 1280, 3)
+
+
+def test_reward_choice_during_battle_taps_recommended_card(cfg, reader, rects):
+    """Teslim Ol'dan sonra "Bir odul sec!" acilirsa basparmakli karta dokunulur, sonra teslim olunur
+    (2026-12-22 canli: ekran tanindi ama savas dongusu dokunmadan 11 sn bekledi)."""
+    card1 = [0.218, 0.242, 0.380, 0.674]
+    t = lambda a, goto: {"rect": rects[a], "goto": goto}  # noqa: E731
+    dev, ctx, nav, runner, clock = make(
+        cfg, reader, rects,
+        battle={"image": str(IMG["battle"]), "on_tap": [t("battle.surrender_button", "choice")]},
+        choice={"image": str(F / "reward_choice/choice_1.jpg"), "on_tap": [{"rect": card1, "goto": "battle2"}]},
+        battle2={"image": str(IMG["battle"]), "on_tap": [t("battle.surrender_button", "confirm")]},
+    )
+    rec = runner.attack_once()
+    assert rec.end_reason == "bekleme bitti"
+    taps = tapped(dev)
+    assert taps.count("choice") == 1 and taps.index("choice") < taps.index("battle2") < taps.index("confirm")
+    assert ctx.stats.get("reward_choices") == 1

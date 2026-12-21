@@ -6,6 +6,7 @@ Basamaklar (README §7.3):
   3. Google Play "Guncelleme var": dokunmadan dur, operatore haber ver.
   4. LDPlayer reklam penceresi: yalnizca BACK (reklama asla dokunulmaz).
   4b. "Dokun!" odul sandigi: sandiga dokun (birkac kez), cikan odulde "Devam et".
+  4c. Odul secme kartlari: basparmakli (onerilen) karta dokun; birden fazla basparmak varsa rastgele biri.
   5. Tanimsiz ekran: oyun on planda degilse baslat; degilse unknown_grace kadar bekle,
      sonra BACK (en fazla max_back_presses), sonra uygulamayi yeniden baslat (en fazla max_app_restarts).
   6. Hala olmadiysa OperatorNeeded.
@@ -17,21 +18,86 @@ Basamaklar (README §7.3):
 
 from __future__ import annotations
 
+import random
+
 from loguru import logger
 
 from cocganimetbotu.model.screens import GAME_SCREENS, TRANSIENT_SCREENS, Screen
-from cocganimetbotu.orchestration.context import BotContext, Observation, OperatorNeeded
+from cocganimetbotu.orchestration.context import BotContext, Observation, OperatorNeeded, snapshot_saver
 
-CHEST_POINT = (0.489, 0.472)   # sandigin ortasi (1280x720'de 626, 340)
+CHEST = "reward.chest"         # sandigin kendisi (sablon)
+# Sandik bulunamazsa (farkli gorunumlu sandik) ekrani taniyan cipalardan birine gore (px, 1280x720):
+# "Dokun!" yazisi sandigin hemen ustunde, krep tabagi solunda.
+CHEST_FROM = (("reward.tap_label", (19.0, 200.0)), ("reward.pancakes", (485.0, -113.0)))
 MAX_CHEST_TAPS = 12            # sandik 4 dokunusta acilir; fazlasi bir terslik demek
 MAX_RETRY_TAPS = 1             # "Baglanti koptu": kurtarma basina bir kez TEKRAR DENE, duzelmezse soguma
 RETRY_WAIT_S = 5.0             # yeniden baglanma / yukleme icin bekleme
 MAX_POPUP_CLOSES = 8           # art arda acilan duyurular icin pay; fazlasi bir terslik demek
+RECOMMENDED = "reward.recommended"   # odul kartinin kosesindeki basparmak
+# Kart merkezi, basparmak sablonunun merkezine gore (px, 1280x720): basparmak kartin sag ust kosesinde durur.
+# Kartin ekrandaki yeri ve kart sayisi sabit degil; dokunulacak nokta her seferinde bulunan basparmaktan hesaplanir.
+CHOICE_CARD_OFFSET = (-71.0, 111.0)
+MAX_CHOICE_TAPS = 3            # karta dokunulunca secim ekrani kapanmali; kapanmiyorsa bir terslik var
+MAX_CHOICE_LOOKS = 40          # basparmak (canlandirmali) bu kadar karede bulunamazsa vazgec (~15 sn)
+CHOICE_SETTLE_S = (0.8, 1.2)   # ekran acilinca kartlar sirayla gelir: hepsi gorunsun diye once bu kadar beklenir
+CHOICE_NEW_AFTER_S = 5.0       # ekran bu kadar suredir gorulmediyse yeniden acilmis sayilir
+
+
+def choice_point(match, ref: tuple[int, int] = (1280, 720)) -> tuple[float, float]:
+    """Basparmagin ait oldugu kartin ortasi (normalize)."""
+    cx, cy = match.center
+    x = cx + CHOICE_CARD_OFFSET[0] / ref[0]
+    y = cy + CHOICE_CARD_OFFSET[1] / ref[1]
+    return (min(max(x, 0.0), 1.0), min(max(y, 0.0), 1.0))
 
 
 class Recovery:
-    def __init__(self, ctx: BotContext) -> None:
+    def __init__(self, ctx: BotContext, rng: random.Random | None = None) -> None:
         self.ctx = ctx
+        self.rng = rng or random.Random()
+        self.snap = snapshot_saver()   # teshis: odul secim ekraninin karesi (COCGANIMETBOTU_SNAPSHOTS)
+        self._choice_first: float | None = None   # odul ekraninin ilk goruldugu an
+        self._choice_last: float | None = None
+
+    def choose_reward(self, obs: Observation) -> bool:
+        """"Bir odul sec!" ekraninda basparmakli (onerilen) karta dokunur; birden fazlaysa rastgele birine.
+
+        Basparmak sablonu yalnizca kartin kosesindeki isarettir (oduller degisebilir, sablonda yoktur); kart ortasi
+        bulunan basparmaga gore hesaplanir. Basparmak canlandirmali oldugu icin birkac boyutta aranir.
+        Bu karede bulunamazsa False (sonraki karede yeniden bakilir).
+        """
+        ctx = self.ctx
+        now = ctx.clock()
+        if self._choice_last is None or now - self._choice_last > CHOICE_NEW_AFTER_S:
+            self._choice_first = now
+            self._settle = self.rng.uniform(*CHOICE_SETTLE_S)
+        self._choice_last = now
+        if now - self._choice_first < self._settle:
+            return False        # kartlar hala aciliyor; birden fazla basparmak varsa hepsi gorunsun
+        if self.snap:
+            self.snap("odul-secimi", obs.frame)
+        thumbs = ctx.classifier.matcher.find_all(obs.frame, RECOMMENDED, min_sep=(60, 60))
+        if not thumbs:
+            return False
+        pick = self.rng.choice(thumbs)
+        logger.info("ödül seçimi: {} önerilen kart var, biri seçiliyor (başparmak skoru {:.2f})",
+                    len(thumbs), pick.score)
+        ctx.count("reward_choices")
+        ctx.tap_point(RECOMMENDED, choice_point(pick))
+        return True
+
+    def _chest_point(self, obs: Observation) -> tuple[float, float] | None:
+        """Sandigin ortasi: sandik sablonu, yoksa "Dokun!" yazisi ya da krep tabagina gore."""
+        matcher = self.ctx.classifier.matcher
+        m = matcher.find(obs.frame, CHEST)
+        if m is not None:
+            return m.center
+        for anchor, (dx, dy) in CHEST_FROM:
+            m = obs.cls.matches.get(anchor) or matcher.score(obs.frame, anchor)
+            if m.ok:
+                cx, cy = m.center
+                return (min(max(cx + dx / 1280, 0.0), 1.0), min(max(cy + dy / 720, 0.0), 1.0))
+        return None
 
     def _restart_app(self, restarts: int) -> int:
         if restarts >= self.ctx.cfg.max_app_restarts:
@@ -60,7 +126,7 @@ class Recovery:
     def recover(self) -> Observation:
         ctx, cfg = self.ctx, self.ctx.cfg
         ctx.count("recoveries")
-        backs = ad_backs = restarts = chest_taps = retry_taps = closes = 0
+        backs = ad_backs = restarts = chest_taps = retry_taps = closes = choice_taps = choice_looks = 0
         transient_since: float | None = None
         unknown_since: float | None = None
         while True:
@@ -113,10 +179,31 @@ class Recovery:
                     raise OperatorNeeded(f"odul sandigi {chest_taps} dokunusta acilmadi; elle bakin")
                 if chest_taps == 0:
                     logger.info("odul sandigi aciliyor")
-                ctx.tap_point("reward.chest", CHEST_POINT)
+                point = self._chest_point(obs)
+                if point is None:
+                    ctx.wait(0.5)
+                    chest_taps += 1
+                    continue
+                ctx.tap_point(CHEST, point)
                 chest_taps += 1
                 unknown_since = None
                 ctx.wait(0.8)
+                continue
+
+            if s == Screen.REWARD_CHOICE:
+                if choice_taps >= MAX_CHOICE_TAPS:
+                    raise OperatorNeeded(f"önerilen ödül kartına {choice_taps} kez dokunuldu ama seçim ekranı "
+                                         "kapanmadı; elle bakın", retryable=True)
+                if choice_looks >= MAX_CHOICE_LOOKS:
+                    raise OperatorNeeded("ödül seçim ekranında başparmaklı kart bulunamadı ve ekran kapanmadı",
+                                         retryable=True)
+                unknown_since = None
+                if self.choose_reward(obs):
+                    choice_taps += 1
+                    ctx.wait(1.5)
+                else:
+                    choice_looks += 1
+                    ctx.wait(0.3)
                 continue
 
             if s == Screen.REWARD_ITEM:

@@ -264,7 +264,115 @@ def test_reward_chest_taps_need_allowlist():
         Recovery(ctx).recover()
 
 
+CHOICE = F / "reward_choice/choice_1.jpg"
+# "Bir odul sec!" ekrani (kullanicinin ekran goruntusu, 1280x720 tuvalde). Kartlar (normalize): basparmak yalnizca
+# birincide; oduller her seferinde farkli olabilir, sablonda yoktur.
+CARDS = [[0.218, 0.242, 0.380, 0.674], [0.419, 0.242, 0.580, 0.674], [0.619, 0.242, 0.781, 0.674]]
+CHOICE_BOT = BotConfig(tap_allowlist=["reward.recommended"])
+
+
+def _two_thumbs(tmp_path) -> Path:
+    """Ayni ekran, ucuncu karta da basparmak kopyalanmis."""
+    import cv2
+
+    img = cv2.imread(str(CHOICE))
+    img[184:236, 942:992] = img[184:236, 428:478]
+    out = tmp_path / "two.png"
+    cv2.imwrite(str(out), img)
+    return out
+
+
+def _card_of(dev) -> list[int]:
+    out = []
+    for a in dev.actions_of("tap"):
+        x, y = a.args[0]
+        out += [i for i, (x1, y1, x2, y2) in enumerate(CARDS) if x1 <= x <= x2 and y1 <= y <= y2]
+    return out
+
+
+def test_reward_choice_taps_recommended_card_then_home():
+    dev, ctx, _ = make(start="choice", bot=CHOICE_BOT,
+                       choice={"image": str(CHOICE), "on_tap": [{"rect": CARDS[0], "goto": "home"}]})
+    assert Recovery(ctx).recover().screen == Screen.HOME
+    assert len(dev.actions_of("tap")) == 1
+    assert _card_of(dev) == [0]
+    assert dev.actions_of("key") == []
+
+
+def test_reward_choice_picks_randomly_among_recommended(tmp_path):
+    two = _two_thumbs(tmp_path)
+    picked = set()
+    for seed in range(12):
+        import random
+
+        dev, ctx, _ = make(start="choice", bot=CHOICE_BOT,
+                           choice={"image": str(two), "on_tap": [{"rect": CARDS[0], "goto": "home"},
+                                                                 {"rect": CARDS[2], "goto": "home"}]})
+        assert Recovery(ctx, rng=random.Random(seed)).recover().screen == Screen.HOME
+        cards = _card_of(dev)
+        assert len(cards) == 1 and cards[0] in (0, 2)   # basparmaksiz orta karta asla
+        picked.add(cards[0])
+    assert picked == {0, 2}
+
+
+def test_reward_choice_that_never_closes_stops_bot():
+    dev, ctx, _ = make(start="choice", bot=CHOICE_BOT, choice={"image": str(CHOICE)})
+    with pytest.raises(OperatorNeeded, match="önerilen ödül"):
+        Recovery(ctx).recover()
+    assert len(dev.actions_of("tap")) == 3
+
+
+def test_reward_choice_taps_need_allowlist():
+    dev, ctx, _ = make(start="choice", choice={"image": str(CHOICE)})
+    with pytest.raises(TapNotAllowed):
+        Recovery(ctx).recover()
+
+
 LOST = F / "connection_lost/home_dialog.jpg"
+
+
+def test_chest_found_by_template_or_from_label():
+    """Sandik sabit noktadan degil sablondan; sandik farkli gorunurse "Dokun!" yazisina gore."""
+    import cv2
+
+    from cocganimetbotu.imageio import imread as _read
+    from cocganimetbotu.orchestration.recovery import Recovery as R
+
+    dev, ctx, _ = make(start="chest", bot=REWARD_BOT, chest={"image": str(IMAGES["chest"])})
+    rec = R(ctx)
+    frame = _read(IMAGES["chest"])
+    obs = ctx.observe()
+    x, y = rec._chest_point(obs)
+    assert abs(x * 1280 - 635) <= 3 and abs(y * 720 - 345) <= 3
+    hidden = frame.copy()
+    hidden[200:470, 470:800] = cv2.GaussianBlur(hidden[200:470, 470:800], (0, 0), 25)   # sandik taninmaz
+    from cocganimetbotu.orchestration.context import Observation
+
+    obs2 = Observation(hidden, ctx.classifier.classify(hidden), 0.0)
+    assert ctx.classifier.matcher.find(hidden, "reward.chest") is None
+    x, y = rec._chest_point(obs2)
+    assert abs(x * 1280 - 635) <= 6 and abs(y * 720 - 345) <= 6
+
+
+def test_button_taps_spread_10_px_and_waits_only_lengthen():
+    """Dugmeye dokunus ortanin +-10 px cevresinde rastgele; bekleme %100-%130 arasi (2026-12-22 kullanici istegi)."""
+    dev, ctx, clock = make()
+    obs = ctx.observe()
+    center = obs.cls.matches["home.attack_button"].center
+    for _ in range(30):
+        ctx.tap_anchor("home.attack_button", obs)
+        dev._go("home")
+    pts = [a.args[0] for a in dev.actions_of("tap")]
+    dx = [(p[0] - center[0]) * 1280 for p in pts]
+    dy = [(p[1] - center[1]) * 720 for p in pts]
+    assert max(map(abs, dx)) <= 10.001 and max(map(abs, dy)) <= 10.001
+    assert max(dx) - min(dx) > 8 and max(dy) - min(dy) > 8 and len(set(pts)) == len(pts)
+    waits = []
+    for _ in range(50):
+        t0 = clock.now
+        ctx.wait(1.0)
+        waits.append(clock.now - t0)
+    assert 1.0 <= min(waits) and max(waits) <= 1.3 and max(waits) - min(waits) > 0.1
 RETRY = [0.27, 0.59, 0.38, 0.63]
 RETRY_BOT = BotConfig(tap_allowlist=["dialog.retry_button"])
 
