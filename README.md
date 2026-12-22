@@ -870,7 +870,7 @@ girişimi `TapNotAllowed` hatasıyla botu durdurur.
 | Savaş | Savaşı Bitir (`battle.end_button`), Teslim Ol (`battle.surrender_button`), Tamam (`dialog.ok_button`), Eve Dön (`result.return_home`) |
 | Ödül | Sandık "Dokun!" (`reward.chest`), "Devam et" (`reward.continue_button`), ödül seçiminde başparmaklı kart (`reward.recommended`) |
 | Bağlantı | "Bağlantı koptu" penceresinde TEKRAR DENE (`dialog.retry_button`, kurtarma başına bir kez) |
-| Hesap değiştirme | Profil (`home.profile_button`, düğmenin çerçevesi maskeli şablonla bulunur: içindeki belediye binası hesaba göre değişir), Ayarlar sekmesi (`profile.settings_tab`, yazısıyla), değiştir (`settings.switch_button`), listeyi kaydırma (`account_list.scroll`, liste bölgesinde her seferinde rastgele hat ve süre), hesap satırı (`account.*`, yalnızca bot'un listede bulduğu hesaplar) |
+| Hesap değiştirme | Profil (`home.profile_button_a/_b/_c`: bilinen her köy görünümünün kendi şablonu, seviye yıldızı ve bildirim rozetinin çıktığı köşe maskeli; hiçbiri tutmazsa yalnızca çerçeveye bakan `home.profile_button`), Ayarlar sekmesi (`profile.settings_tab`, yazısıyla), değiştir (`settings.switch_button`), listeyi kaydırma (`account_list.scroll`, liste bölgesinde her seferinde rastgele hat ve süre), hesap satırı (`account.*`, yalnızca bot'un listede bulduğu hesaplar) |
 | Pencere kapatma | Kırmızı X (`popup.close_x`, `popup.close_x_info`, `profile.close_x`), liste X'i (`account_list.close_x`), "Tekrar hoş geldin" Tamam (`popup.welcome_ok`) |
 
 Bunlara ek olarak:

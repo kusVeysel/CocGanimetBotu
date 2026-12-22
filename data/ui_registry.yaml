@@ -264,6 +264,39 @@ templates:
     source_resolution:
     - 1280
     - 720
+  home.profile_button_a:
+    file: assets/templates/default/home.profile_button_a.png
+    roi:
+    - 0.0
+    - 0.0
+    - 0.25
+    - 0.3
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  home.profile_button_b:
+    file: assets/templates/default/home.profile_button_b.png
+    roi:
+    - 0.0
+    - 0.0
+    - 0.25
+    - 0.3
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
+  home.profile_button_c:
+    file: assets/templates/default/home.profile_button_c.png
+    roi:
+    - 0.0
+    - 0.0
+    - 0.25
+    - 0.3
+    threshold: 0.85
+    source_resolution:
+    - 1280
+    - 720
   ld.ad_topup_button:
     file: assets/templates/default/ld.ad_topup_button.png
     roi:

@@ -32,19 +32,46 @@ def test_finds_template_at_its_place(tmp_path):
     assert m.find(frame, "test.button") is not None
 
 
-def test_masked_profile_button_found_on_every_account():
-    """Profil dugmesi: icindeki belediye binasi hesaba gore degisir; saydam (maskeli) sablon yalnizca cerceveye
-    bakar ve her hesabin koyunde ayni yerde bulunur."""
+def _home_frames():
     from cocganimetbotu.imageio import imread
 
     root = Path(__file__).parents[1]
     m = TemplateMatcher.load(root / "data/ui_registry.yaml", root, (1280, 720))
+    return m, [(f.name, imread(f)) for f in sorted((root / "tests/fixtures/screens/home").glob("*.jpg"))]
+
+
+def _badge(frame):
+    """Profil dugmesinin sag ust kosesine kirmizi bildirim rozeti ("1") cizer (2026-12-22 gecesi canli goruldu)."""
+    f = frame.copy()
+    cv2.rectangle(f, (90, 32), (117, 58), (40, 40, 220), -1)
+    cv2.putText(f, "1", (98, 53), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
+    return f
+
+
+def _at_profile(match):
+    x, y = match.center
+    return abs(x * 1280 - 69) <= 3 and abs(y * 720 - 80) <= 3
+
+
+def test_masked_profile_button_found_on_every_account():
+    """Cerceve sablonu: icindeki belediye binasi hesaba gore degisir; maskeli sablon yalnizca cerceveye bakar,
+    bildirim rozetinin ciktigi kose de maskeli."""
+    m, frames = _home_frames()
     assert m._mask("home.profile_button") is not None
-    for f in sorted((root / "tests/fixtures/screens/home").glob("*.jpg")):
-        match = m.find(imread(f), "home.profile_button")
-        assert match is not None, f.name
-        x, y = match.center
-        assert abs(x * 1280 - 68) <= 3 and abs(y * 720 - 80) <= 3, f.name
+    for name, frame in frames:
+        for f in (frame, _badge(frame)):
+            match = m.find(f, "home.profile_button")
+            assert match is not None and _at_profile(match), name
+
+
+def test_each_village_matches_one_profile_template_even_with_badge():
+    """Her koy, kendi belediye binasinin sablonuyla bulunur (yildiz ve rozet kosesi maskeli); rozet puani dusurmez."""
+    m, frames = _home_frames()
+    names = ("home.profile_button_a", "home.profile_button_b", "home.profile_button_c")
+    for name, frame in frames:
+        for f in (frame, _badge(frame)):
+            best = max((m.score(f, n) for n in names), key=lambda x: x.score)
+            assert best.ok and best.score > 0.95 and _at_profile(best), (name, best.score)
 
 
 def test_finds_shifted_template_inside_roi_but_not_outside(tmp_path):

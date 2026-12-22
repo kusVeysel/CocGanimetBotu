@@ -5,6 +5,7 @@ Liste goruntulerindeki hesap adlari sahtedir (HESAPA1...HESAPF6); gercek hesap k
 
 from pathlib import Path
 
+import cv2
 import numpy as np
 import pytest
 from loguru import logger
@@ -17,6 +18,8 @@ from cocganimetbotu.notes import note, section, setup_notes
 from cocganimetbotu.orchestration import BotContext, Navigator, Recovery, TapNotAllowed
 from cocganimetbotu.orchestration.accounts import (
     NAME_BOX,
+    PROFILE_BUTTONS,
+    PROFILE_FRAME,
     AccountRotation,
     AccountSwitcher,
     AllAccountsExhausted,
@@ -63,7 +66,8 @@ IMG = {
     "event": F / "popup/event_popup.jpg",
     "home2": F / "home/after_switch.jpg",
 }
-ALLOW = ["home.profile_button", "profile.settings_tab", "settings.switch_button", "account_list.scroll", "account.*",
+ALLOW = ["home.profile_button", "home.profile_button_a", "home.profile_button_b", "home.profile_button_c",
+         "profile.settings_tab", "settings.switch_button", "account_list.scroll", "account.*",
          "profile.close_x", "account_list.close_x", "popup.close_x", "popup.close_x_info", "popup.welcome_ok"]
 
 # Satirlarin "Belediye Binasi:" etiketlerinin sol ust koseleri (x=706): list_top 4, list_bottom 5 tam satir.
@@ -632,3 +636,25 @@ def test_notes_keep_warnings_and_marked_info_only(tmp_path):
     assert "**BİLGİ** hesap değiştiriliyor: A → B" in text
     assert "**HATA** hata oldu" in text and "ValueError: bozuk" in text
     assert "## " in text and "koşu başladı" in text
+
+
+def test_profile_button_uses_village_template_then_falls_back_to_frame(tmp_path):
+    """Koy gorunumu biliniyorsa onun sablonu; belediye binasi bilinmeyen bir sekle donmusse cerceve sablonu."""
+    dev, ctx, sw = make()
+    home = imread(IMG["home"])
+    obs = ctx.observe()
+    assert sw._profile_button(obs) in PROFILE_BUTTONS
+
+    # Binayi (cerceve sablonunun bakmadigi pikseller) aynalayarak bilinmeyen bir gorunum yap (or. yukseltme).
+    frame_tpl = cv2.imread(str(PROJECT_ROOT / "assets/templates/default/home.profile_button.png"), cv2.IMREAD_UNCHANGED)
+    inside = frame_tpl[:, :, 3] < 128
+    unknown = home.copy()
+    box = unknown[31:128, 18:118]
+    box[inside] = box[:, ::-1][inside]
+    path = tmp_path / "unknown.png"
+    imwrite(path, unknown)
+    dev, ctx, sw = make(home={"image": str(path), "on_tap": [{"rect": PROFILE, "goto": "settings"}]})
+    assert sw._profile_button(ctx.observe()) == PROFILE_FRAME
+    with_accounts(sw, current="hesap1")
+    sw.switch_next()
+    assert tapped(dev)[:2] == ["home", "settings"]

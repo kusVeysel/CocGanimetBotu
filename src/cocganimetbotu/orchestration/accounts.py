@@ -39,9 +39,11 @@ from cocganimetbotu.orchestration.recovery import Recovery
 from cocganimetbotu.perception.hud import Loot
 from cocganimetbotu.perception.templates import Match
 
-# Profil dugmesi (cercevesi; icindeki belediye binasi hesaba gore degisir, maskeli sablon) ve Ayarlar sekmesi
-# sablonla bulunur.
-PROFILE_BUTTON = "home.profile_button"
+# Profil dugmesi sablonla bulunur. Icindeki belediye binasi hesaba gore degisir: bilinen her koy gorunumunun kendi
+# sablonu var (seviye yildizi ve bildirim rozetinin ciktigi sag ust kose maskeli). Hicbiri tutmazsa (or. belediye
+# binasi yukseltildi) yalnizca cerceveye bakan sablon kullanilir.
+PROFILE_BUTTONS = ("home.profile_button_a", "home.profile_button_b", "home.profile_button_c")
+PROFILE_FRAME = "home.profile_button"
 SETTINGS_TAB = "profile.settings_tab"
 # Listeyi kaydirma: parmak asagidan yukari -> liste asagi kayar (alttaki hesaplar gorunur). Hat ve sure her
 # kaydirmada liste bolgesinin icinde rastgele secilir.
@@ -340,10 +342,22 @@ class AccountSwitcher:
         path = [low, high] if direction == SCROLL_DOWN else [high, low]
         self.ctx.drag("account_list.scroll", path, int(rng.uniform(*SCROLL_MS)))
 
+    def _profile_button(self, obs: Observation) -> str:
+        """Bu koyun profil dugmesi sablonu: koy gorunumlerinden en iyi tutani, yoksa cerceve sablonu."""
+        matcher = self.ctx.classifier.matcher
+        scores = {n: matcher.score(obs.frame, n) for n in PROFILE_BUTTONS}
+        best = max(scores, key=lambda n: scores[n].score)
+        if scores[best].ok:
+            return best
+        logger.debug("profil dugmesi: koy sablonlari tutmadi (en iyi {} {:.2f}); cerceveye bakiliyor",
+                     best, scores[best].score)
+        return PROFILE_FRAME
+
     def _open_settings(self) -> Observation:
         ctx, t = self.ctx, self.ctx.cfg.transition_timeout_s
         self.nav.goto(Screen.HOME)
-        ctx.tap_anchor(PROFILE_BUTTON)
+        obs = ctx.observe()
+        ctx.tap_anchor(self._profile_button(obs), obs)
         obs = ctx.wait_for({Screen.SETTINGS, Screen.PROFILE_POPUP}, t)
         if obs is None:
             raise NavigationError("profile dokununca profil penceresi açılmadı")

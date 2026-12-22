@@ -57,7 +57,10 @@ bot:
     - reward.recommended        # odul seciminde basparmakli karta dokunma (2026-12-22 kullanici istegi)
     - dialog.retry_button       # "Baglanti koptu" penceresinde TEKRAR DENE (2026-11-30 kullanici izni; tek dokunus)
     # Hesap degistirme (2026-12-21 kullanici istegi): profil -> Ayarlar -> degistir -> listeden hesap.
-    - home.profile_button       # sol ustteki profil (cercevesi sablonla bulunur)
+    - home.profile_button       # sol ustteki profil: yalnizca cerceve (bilinmeyen koy gorunumu icin son care)
+    - home.profile_button_a     # profil: mavi belediye binali koy (seviye yildizi ve bildirim kosesi maskeli)
+    - home.profile_button_b     # profil: koyu/altin belediye binali koy
+    - home.profile_button_c     # profil: mor belediye binali koy
     - profile.settings_tab      # profil penceresinde Ayarlar sekmesi (yazisi sablonla bulunur)
     - settings.switch_button    # Supercell ID seridindeki mavi degistir dugmesi
     - account_list.scroll       # hesap listesini kaydirma (surukleme)
