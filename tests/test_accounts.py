@@ -658,3 +658,20 @@ def test_profile_button_uses_village_template_then_falls_back_to_frame(tmp_path)
     with_accounts(sw, current="hesap1")
     sw.switch_next()
     assert tapped(dev)[:2] == ["home", "settings"]
+
+
+def test_farm_writes_account_data_per_account(tmp_path):
+    """Hesap verileri: dokunuslar ve oturumlar acik hesabin klasorune; hesap degisince yenisine."""
+    from cocganimetbotu.telemetry import Telemetry, load_events
+
+    bot, runner, sw = farm([FULL, LOW, LOW], max_attacks=2)
+    bot.ctx.telemetry = Telemetry(tmp_path)
+    sw.discover()
+    sw.rotation.current = "hesap1"
+    bot.ctx.telemetry.set_account("hesap1")
+    bot.run(start=FarmState.BOOT)
+    h1 = [e["k"] for e in load_events(tmp_path / "hesap1")]
+    h2 = [e["k"] for e in load_events(tmp_path / "hesap2")]
+    assert h1[0] == "oturum_basladi" and "hesap_tukendi" in h1 and "hesap_degisimi" in h1
+    assert h1[-1] == "oturum_bitti"
+    assert h2[0] == "oturum_basladi" and h2[-1] == "oturum_bitti" and h2.count("koy") == 2

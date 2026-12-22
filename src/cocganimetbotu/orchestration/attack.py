@@ -1,6 +1,6 @@
 """Saldiri akisi: ara -> kesfet/degerlendir -> (Ileri | saldir) -> izle -> bitir -> sonuc -> koy.
 
-Saldiri sonuclari yalnizca bellekte tutulur (SessionStats); dosyaya kayit, gorsel ya da defter yazilmaz.
+Saldiri sonuclari bellekte (SessionStats) ve hesap verilerinde (`hesap_verileri/<hesap>/`, telemetry.py) tutulur.
 """
 
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import random
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Callable, Protocol
 
 from loguru import logger
@@ -73,6 +73,14 @@ class AttackRecord:
     deploy_sides: dict = field(default_factory=dict)  # kenar -> dokunus sayisi
     zone_coverage: float | None = None                # sinir cizgisinin goruldugu yonlerin orani
     heroes: list[str] = field(default_factory=list)   # birakilip ozelligi kullanilan kahramanlar
+    search_seconds: float = 0.0                       # Eslesme Bul'dan saldirilacak usse kadar
+    goblins_start: int | None = None                  # kartta okunan goblin sayisi
+    deploy_taps: int = 0                              # goblin dokunusu
+    tail_rounds: int = 0
+    heroes_found: list[str] = field(default_factory=list)
+    heroes_failed: list[str] = field(default_factory=list)
+    abilities: list[str] = field(default_factory=list)
+    end_wait_s: float | None = None                   # son birlikten teslim olmaya kadar secilen bekleme
 
 
 @dataclass
@@ -131,8 +139,9 @@ class AttackRunner:
         return GoblinDeployer(
             zone=zone,
             # Goblin noktalari zaten rastgele; kucuk ek kayma. Kart dokunusunun kaymasi (+-10 px) deployer'da.
-            tap=lambda p: ctx.tap_field(p, jitter=0.002, press_ms=press()),
-            tap_card=lambda p: ctx.tap_field(p, jitter=0.0, press_ms=press()),
+            tap=lambda p: ctx.tap_field(p, jitter=0.002, press_ms=press(), label="goblin"),
+            tap_card=lambda p: ctx.tap_field(p, jitter=0.0, press_ms=press(), label="kart"),
+            tap_hero=lambda p: ctx.tap_field(p, jitter=0.002, press_ms=press(), label="kahraman"),
             tap_gap_s=cfg.deploy_tap_gap_s,
             settle_s=cfg.deploy_group_s,
             chunk=cfg.deploy_chunk,
@@ -280,6 +289,9 @@ class AttackRunner:
         record.zone_coverage = rep.zone_coverage
         record.deployed, record.deploy_points, record.deploy_seconds = rep.deployed, len(rep.points), round(rep.seconds, 1)
         record.heroes = list(rep.heroes)
+        record.goblins_start, record.deploy_taps, record.tail_rounds = rep.initial, rep.taps, rep.tail_rounds
+        record.heroes_found, record.heroes_failed = list(rep.heroes_found), list(rep.heroes_failed)
+        record.abilities = list(rep.abilities)
         if rep.goblin_missing:
             record.end_reason = "goblin yok"
             return
@@ -291,6 +303,7 @@ class AttackRunner:
         # Butun goblinler ve kahramanlar birakildi: araliktan rastgele bir sure bekleyip teslim ol.
         lo, hi = cfg.end_after_deploy_s
         wait = self.rng.uniform(lo, hi)
+        record.end_wait_s = round(wait, 2)
         end_at = ctx.clock() + wait
         logger.debug("goblinler bırakıldı; {:.1f} sn sonra teslim olunacak", wait)
         choice_taps = choice_looks = 0
@@ -334,6 +347,7 @@ class AttackRunner:
         record = AttackRecord(started=time.strftime("%Y-%m-%d %H:%M:%S"))
         scout, searches = self.find_target()
         record.searches = searches
+        record.search_seconds = round(self.ctx.clock() - t0, 1)
         record.available = scout.loot.as_dict()
         logger.opt(colors=True).info("<magenta><b>⚔ saldırı</b></magenta> {} altın+iksir ({}. üs)",
                                      num(scout.loot.gold_elixir), searches)
@@ -347,12 +361,14 @@ class AttackRunner:
             # Kritik: bu hesapta Sinsi Goblin yok (ordu bos ya da baska birlik). Saldiri sayilmaz; hesap
             # degistirme aciksa siradaki hesaba gecilir, degilse bot durur.
             note("Sinsi Goblin kartı bulunamadı; köye dönüldü", level="ERROR")
+            self._log(record, t0, counted=False)
             raise AccountExhausted("birlik çubuğunda Sinsi Goblin kartı bulunamadı", "deploy")
         if record.end_reason == "konuslandirilamadi":
             # Saldiri sayilmaz: --attacks hedefi gercek saldirilarla dolsun. Ordu bos/kart yanlissa sonsuza dek
             # arama ucreti odememek icin birkac denemeden sonra durulur.
             self._deploy_failures += 1
             self.ctx.count("deploy_failures")
+            self._log(record, t0, counted=False)
             logger.warning("saldırı sayılmadı: hiç goblin bırakılamadı ({}/{})", self._deploy_failures,
                            MAX_DEPLOY_FAILURES)
             if self._deploy_failures >= MAX_DEPLOY_FAILURES:
@@ -375,12 +391,21 @@ class AttackRunner:
         record.seconds = round(self.ctx.clock() - t0, 1)
         record.storage_full = self._storage_full(record)
         self._account(record)
+        self._log(record, t0, counted=True)
         st = self.stats
         st.full_streak = st.full_streak + 1 if record.storage_full == ["gold", "elixir"] else 0
         if st.full_streak >= self.cfg.stop_when_full_attacks > 0:
             raise AccountExhausted(f"altın ve iksir depoları dolu ({st.full_streak} saldırıdır ganimet eklenmiyor)",
                                    "storage_full")
         return record
+
+    def _log(self, record: AttackRecord, t0: float, counted: bool) -> None:
+        """Saldiriyi hesap verilerine yazar (sayilmayanlar da: goblin yok, hic birakilamadi)."""
+        if not record.seconds:
+            record.seconds = round(self.ctx.clock() - t0, 1)
+        data = asdict(record)
+        data.pop("started", None)
+        self.ctx.telemetry.emit("saldiri", sayildi=counted, **data)
 
     def _report_heroes(self, rep: DeployReport) -> None:
         """Kahraman uyarilari: bulunamayan ya da birakilamayan kahraman saldiriyi durdurmaz, yalnizca uyarir.

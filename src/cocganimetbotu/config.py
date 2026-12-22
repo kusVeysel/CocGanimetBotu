@@ -122,6 +122,14 @@ class AccountsConfig(_Strict):
     store: Path = Path("hesaplar")        # bulunan hesaplarin ad goruntuleri (kisisel bilgi: .gitignore'da)
 
 
+class TelemetryConfig(_Strict):
+    """Hesap verileri (telemetry.py): her hesap icin oturumlar, dokunuslar, saldirilar ve grafikli rapor.
+    `dir` git'e girmez (.gitignore)."""
+
+    enabled: bool = True
+    dir: Path = Path("hesap_verileri")
+
+
 class AppConfig(_Strict):
     device: DeviceConfig = DeviceConfig()
     ldplayer: LDPlayerConfig = LDPlayerConfig()
@@ -131,6 +139,7 @@ class AppConfig(_Strict):
     bot: BotConfig = BotConfig()
     attack: AttackConfig = AttackConfig()
     accounts: AccountsConfig = AccountsConfig()
+    telemetry: TelemetryConfig = TelemetryConfig()
 
     def resolve(self, path: Path) -> Path:
         """Goreli yollari proje kokune gore cozer."""

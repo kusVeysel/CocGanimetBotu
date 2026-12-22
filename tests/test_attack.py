@@ -386,15 +386,18 @@ def test_default_deployer_uses_context_paths(cfg, reader, rects):
     """Gercek konuslandirici kareyi ve dokunmayi BotContext uzerinden alir (akis kopunca yeniden baslatma)."""
     dev, ctx, nav, runner, clock = make(cfg, reader, rects, start="scout_rich")
     calls = []
-    ctx.tap_field = lambda p, jitter=None, press_ms=None: calls.append(press_ms)
+    labels = []
+    ctx.tap_field = lambda p, jitter=None, press_ms=None, label="saha": (calls.append(press_ms), labels.append(label))
     from cocganimetbotu.orchestration.attack import ScoutResult
     from cocganimetbotu.perception.hud import Loot
     obs = ctx.observe()
     d = runner._default_deployer(ScoutResult(obs, Loot(1, 1, 1, 1.0), Loot(1, 1, 1, 1.0)))
     d.tap((0.5, 0.1))
     d.tap_card((0.5, 0.9))
+    d.tap_hero((0.5, 0.2))
     lo, hi = cfg.attack.deploy_press_ms
-    assert len(calls) == 2 and all(lo <= c <= hi for c in calls)   # basili kalma suresi her dokunusta rastgele
+    assert len(calls) == 3 and all(lo <= c <= hi for c in calls)   # basili kalma suresi her dokunusta rastgele
+    assert labels == ["goblin", "kart", "kahraman"]                 # hesap verilerinde dokunus turu
     assert d.grab(0.0).shape == (720, 1280, 3)
 
 

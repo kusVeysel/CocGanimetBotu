@@ -230,6 +230,7 @@ class GoblinDeployer:
         ability_delay_s: float | tuple[float, float] = (0.8, 1.4),
         card_spread_px: float = 10.0,
         tap_card: Callable[[NPoint], None] | None = None,
+        tap_hero: Callable[[NPoint], None] | None = None,
         snap: Callable[[str, np.ndarray], None] | None = None,
         rng: random.Random | None = None,
         clock: Callable[[], float] = time.monotonic,
@@ -252,6 +253,7 @@ class GoblinDeployer:
         self.blind_ratio = blind_ratio
         self.tap = tap
         self.tap_card = tap_card or tap   # birlik cubugundaki karta dokunus (konum kaymasi burada eklenir)
+        self.tap_hero = tap_hero or tap   # kahramani sahaya birakma dokunusu
         self.card_spread_px = card_spread_px
         self.grab = grab          # grab(after_ts) -> bu andan sonra uretilmis kare
         self.reader = reader
@@ -542,7 +544,7 @@ class GoblinDeployer:
                 if anchor is None:
                     break
                 p = self._near(anchor)
-                self.tap(p)
+                self.tap_hero(p)
                 rep.points.append(p)
                 self.sleep(self._pick(self.hero_settle_s))
                 frame = self._frame()

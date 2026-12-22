@@ -181,6 +181,8 @@ class AccountSwitcher:
     def exhaust_current(self, reason: str, loot: Loot | None = None) -> None:
         """Mevcut hesabi tukenmis say ve nedenini not et."""
         self.rotation.mark_current(reason)
+        self.ctx.telemetry.emit("hesap_tukendi", neden=reason, altin=loot.gold if loot else None,
+                                iksir=loot.elixir if loot else None)
         values = f" (altın {num(loot.gold)}, iksir {num(loot.elixir)})" if loot is not None else ""
         note("hesap {} tükendi: {}{}", self.label(), reason, values)
 

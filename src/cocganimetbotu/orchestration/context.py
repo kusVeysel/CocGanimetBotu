@@ -17,6 +17,7 @@ from cocganimetbotu.device.base import Device, DeviceDisconnected
 from cocganimetbotu.model.screens import Screen, ScreenDefs
 from cocganimetbotu.perception.screen_classifier import Classification, ScreenClassifier
 from cocganimetbotu.perception.templates import TemplateMatcher
+from cocganimetbotu.telemetry import Telemetry
 
 
 def snapshot_saver():
@@ -84,6 +85,7 @@ class BotContext:
         self.stats: dict[str, int] = {}
         self._last_known: Screen | None = None
         self.rng = random.Random()
+        self.telemetry = Telemetry.disabled()   # hesap verileri (farm acar); kapaliyken hicbir sey yazmaz
 
     @classmethod
     def from_config(cls, cfg: AppConfig, device: Device, **kwargs) -> BotContext:
@@ -95,6 +97,15 @@ class BotContext:
     def count(self, key: str) -> None:
         self.stats[key] = self.stats.get(key, 0) + 1
 
+    def _px(self, p: tuple[float, float]) -> tuple[float, float]:
+        w, h = self.device.reference_size
+        return (round(p[0] * w, 1), round(p[1] * h, 1))
+
+    def _record_tap(self, kind: str, name: str, p: tuple[float, float], press_ms: float | None = None) -> None:
+        x, y = self._px(p)
+        self.telemetry.emit("dokunus", tur=kind, ad=name, x=x, y=y,
+                            ms=round(press_ms, 1) if press_ms is not None else None)
+
     # -- algi -------------------------------------------------------------
 
     def _restart_stream(self, why: str) -> bool:
@@ -103,6 +114,7 @@ class BotContext:
             return False
         logger.warning("{}; akis yeniden baslatiliyor", why)
         self.count("stream_restarts")
+        self.telemetry.emit("akis_koptu", neden=why)
         restart()
         return True
 
@@ -115,8 +127,11 @@ class BotContext:
                 raise
             return self.device.capture(after=after).image
 
-    def tap_field(self, point: tuple[float, float], jitter: float | None = None, press_ms: float | None = None) -> None:
-        """Savas alanina dokunma (birlik birakma). Kontrol kanali koptuysa akisi yeniden baslatip bir kez dener."""
+    def tap_field(self, point: tuple[float, float], jitter: float | None = None, press_ms: float | None = None,
+                  label: str = "saha") -> None:
+        """Savas alanina dokunma (birlik birakma). Kontrol kanali koptuysa akisi yeniden baslatip bir kez dener.
+        label hesap verilerinde dokunusun turu olur (goblin, kahraman, kart)."""
+        self._record_tap(label, label, point, press_ms)
         try:
             self.device.tap(point, jitter=jitter, press_ms=press_ms)
         except DeviceDisconnected as exc:
@@ -136,6 +151,8 @@ class BotContext:
                 logger.debug("ekran: {} -> {}", prev.value if prev else "-", cls.describe())
             else:
                 if cls.screen != self._last_known:
+                    self.telemetry.emit("ekran", ad=cls.screen.value,
+                                        onceki=self._last_known.value if self._last_known else None)
                     logger.opt(colors=True).info("<dim>ekran: {} → {}</dim>",
                                                  self._last_known.value if self._last_known else "-", cls.screen.value)
                 logger.debug("skorlar: {}", cls.describe())
@@ -155,6 +172,7 @@ class BotContext:
         p = self.spread(match.center)
         logger.debug("dokun: {} @ ({:.3f}, {:.3f})", anchor, *p)
         self.count("taps")
+        self._record_tap("dugme", anchor, p)
         self.device.tap(p, jitter=0.0)
 
     def tap_point(self, name: str, point: tuple[float, float]) -> None:
@@ -164,6 +182,7 @@ class BotContext:
         p = self.spread(point)
         logger.debug("dokun: {} @ ({:.3f}, {:.3f})", name, *p)
         self.count("taps")
+        self._record_tap("nokta", name, p)
         self.device.tap(p, jitter=0.0)
 
     def spread(self, point: tuple[float, float]) -> tuple[float, float]:
@@ -179,6 +198,8 @@ class BotContext:
         self._check_allowed(name)
         logger.debug("surukle: {} {} -> {}", name, path[0], path[-1])
         self.count("drags")
+        (x1, y1), (x2, y2) = self._px(path[0]), self._px(path[-1])
+        self.telemetry.emit("surukleme", ad=name, x1=x1, y1=y1, x2=x2, y2=y2, ms=duration_ms)
         self.device.drag(path, duration_ms)
 
     def allowed(self, name: str) -> bool:
@@ -192,6 +213,7 @@ class BotContext:
     def press(self, key: str) -> None:
         logger.debug("tus: {}", key)
         self.count("keys")
+        self.telemetry.emit("tus", ad=key)
         self.device.key(key)
 
     def wait(self, seconds: float) -> None:

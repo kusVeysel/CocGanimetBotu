@@ -251,6 +251,7 @@ değiştirip ya da ganimeti harcayıp yeniden başlatın.
 | `cocganimetbotu screenshot [-o dosya.png] [--capture scrcpy\|screencap]` | 1280×720 ekran görüntüsü alır → `runs/screenshots/` | Hayır |
 | `cocganimetbotu record [--seconds 60] [--interval 2]` | Ekranı dokunmadan kaydeder (yalnızca değişen kareler) → `runs/recordings/` | Hayır |
 | `cocganimetbotu template AD [--image dosya] [--set default]` | Ekrandan yeni bir düğme şablonu kırpar → `assets/templates/`, `data/ui_registry.yaml` | Hayır (pencere açar) |
+| `cocganimetbotu report [hesapN]` | Hesap verilerinden raporları yeniden yazar → `hesap_verileri/` (bkz. 7.12) | Hayır |
 | `cocganimetbotu fetch-deps [--force]` | scrcpy sunucusunu indirir → `assets/bin/` | Hayır |
 
 Genel seçenekler komuttan önce yazılır:
@@ -281,6 +282,7 @@ CocGanimetBotu/
 │
 ├── notlar/                 SİSTEM NOTLARI: her gün bir dosya; uyarı, hata, hesap değişimi, koşu özeti (git dışı)
 ├── hesaplar/               KİŞİSEL: açılışta hesap listesinden kesilen hesap adı görüntüleri (git dışı)
+├── hesap_verileri/         KİŞİSEL: her hesap için klasör; oturumlar, dokunuşlar, saldırılar, grafikli rapor (git dışı)
 ├── runs/                   (gerektiğinde) ELLE ALINAN ekran görüntüleri ve kayıtlar: `screenshot`, `record` (git dışı)
 └── .venv/                  Python sanal ortamı (git dışı; `python -m venv .venv` oluşturur)
 ```
@@ -293,6 +295,7 @@ Hangi iş için hangi klasör:
 | Oyun güncellenip bir düğme değişince uyarlamak | `data/` ve `assets/templates/` |
 | Ne kazanıldığını görmek | terminal (her saldırı satırı ve koşu sonu tablosu); özet `notlar/` |
 | Gece ne olduğunu, hangi hesaba geçildiğini görmek | `notlar/YYYY-MM-DD.md` |
+| Bir hesapta neler yapıldığını grafiklerle görmek | `hesap_verileri/index.html`, `hesap_verileri/hesapN/rapor.html` |
 | Bir şeyin neden olduğunu anlamak | terminal; gerekirse `cocganimetbotu -v farm` |
 
 ### 4.2 `src/cocganimetbotu/` — kaynak kod
@@ -462,6 +465,8 @@ tests/
 - `config/local.yaml`: kişisel ayarlar;
 - `runs/`: elle alınan ekran görüntüleri ve kayıtlar;
 - `assets/bin/`: indirilen scrcpy sunucusu;
+- `notlar/`, `hesaplar/`, `hesap_verileri/`: koşu notları, hesap adı görüntüleri ve hesap başına davranış kaydı
+  (kişisel);
 - `__pycache__/`, `.pytest_cache/`: önbellekler.
 
 ---
@@ -930,6 +935,44 @@ geldin" (Tamam) ve duyuru pencereleri (X) → köy.
 **Bilinen sınır:** bir hesaba ilk kez girildiğinde oyun bazen konuşan karakterli bir **öğretici** açar (örneğin
 yeni etkinlik tanıtımı). Bot bu ekranları tanımaz: BACK ve yeniden başlatmayı dener, olmazsa soğumaya geçer ve
 sonunda durur. Yeni bir etkinlik başladığında her hesaba bir kez elle girip öğreticiyi geçmek bunu önler.
+
+### 7.12 Hesap verileri (`hesap_verileri/`)
+
+`farm` her hesap için ayrı bir klasöre, oyunun sunucusunun o hesap hakkında görebileceği her şeyi yazar:
+
+```
+hesap_verileri/
+├── index.html                 hesapların karşılaştırması (saldırı, aktif süre, ganimet)
+├── hesap1/
+│   ├── olaylar/2026-12-23.jsonl   her satır bir olay (aşağıda)
+│   ├── rapor.html                 grafikli rapor
+│   └── ozet.json                  raporun sayıları
+└── hesap2/ ...
+```
+
+| Olay (`k`) | Ne zaman | İçinde |
+|---|---|---|
+| `oturum_basladi` / `oturum_bitti` | Oyun bu hesapta açıldı / hesap değişti, soğuma, bot durdu | neden, süre |
+| `dokunus` | Her dokunuş | tür (`dugme`, `nokta`, `kart`, `goblin`, `kahraman`), ad, x, y (1280×720), basılı tutma ms |
+| `surukleme`, `tus` | Liste kaydırma, BACK | başlangıç/bitiş noktası, süre |
+| `ekran` | Ekran değişti | yeni ve önceki ekran |
+| `saldiri` | Her saldırı (sayılmayanlar da) | arama sayısı ve süresi, konuşlandırma/savaş/toplam süre, goblin sayısı, kenarlara dokunuş, boş grup, kahramanlar (bulunan/bırakılan/bırakılamayan/özellik), ganimet, bitiş nedeni |
+| `koy` | Her köye dönüşte (hesap değiştirme açıkken) | altın, iksir, kara iksir, okuma güveni |
+| `hesap_tukendi`, `hesap_degisimi` | 20M / depo dolu / altın bitti; geçiş | neden, kaynaklar; eski → yeni hesap, süre |
+| `hata`, `soguma`, `akis_koptu`, `oyun_acildi` | Sorunlar | mesaj |
+
+Rapor (`rapor.html`, tarayıcıda açılır) şunları gösterir: aktif süre, oturumlar ve süreleri, saatlere göre saldırı
+ve dokunuş, saldırı aşamalarının süreleri (en az/medyan/ortalama/en çok/sapma), saldırı başına süre ve arama sayısı,
+saldırı başına ganimet, köydeki kaynakların zamanla değişimi, kenarlara göre goblin dağılımı, kahramanların
+bırakılma oranı, sahaya bırakma noktalarının ve düğme dokunuşlarının ekrandaki yoğunluk haritası, düğmelere göre
+dokunuş sayısı, basılı tutma süreleri, iki dokunuş arası süreler, ekranlarda geçen süre, hesap değişimleri, hatalar.
+Her grafiğin altında sayıların tablosu vardır.
+
+- Raporlar koşu bitince (Ctrl+C dahil) koşuda kullanılan hesaplar için yeniden yazılır; istendiğinde
+  `cocganimetbotu report` (hepsi) ya da `cocganimetbotu report hesap3`.
+- Açılışta açık hesap bilinmiyorsa (`--aktif 0`) ilk olaylar `bilinmeyen_hesap/` klasörüne gider.
+- Kapatmak için: `telemetry.enabled: false` (`config/local.yaml`).
+- Klasör git'e girmez; hesaplar yalnızca bot'un verdiği `hesapN` adlarıyla anılır.
 
 ---
 

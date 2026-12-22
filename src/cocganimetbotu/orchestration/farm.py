@@ -112,9 +112,12 @@ class FarmBot:
 
     def _step(self, state: FarmState) -> FarmState:
         if state == FarmState.BOOT:
+            tel = self.ctx.telemetry
             if not self.ctx.device.app_in_foreground():
                 logger.info("oyun baslatiliyor")
+                tel.emit("oyun_acildi")
                 self.ctx.device.start_app()
+            tel.session_start("soğumadan dönüş" if self.result.cooldowns else "açılış")
             self.recovery.recover()
             return FarmState.HOME
         if state == FarmState.HOME:
@@ -141,7 +144,10 @@ class FarmBot:
             return self._cooldown()
         if state == FarmState.SWITCH:
             assert self.switcher is not None
-            self.switcher.switch_next()
+            tel, t0, before = self.ctx.telemetry, self.ctx.clock(), self.switcher.current
+            target = self.switcher.switch_next()
+            tel.emit("hesap_degisimi", eski=before, yeni=target, sure_s=round(self.ctx.clock() - t0, 1))
+            tel.set_account(target)
             self.runner.reset_account()
             self.result.account_switches += 1
             return FarmState.HOME
@@ -157,6 +163,7 @@ class FarmBot:
         if not names:
             names = self.switcher.discover()
         self.switcher.set_current(self.current_account)
+        self.ctx.telemetry.set_account(self.switcher.current)
         if len(names) < 2:
             note("hesap değiştirme kapatıldı: listede {} hesap bulundu (en az 2 gerekir)", len(names),
                  level="WARNING")
@@ -166,6 +173,8 @@ class FarmBot:
         """Koydeki altin VEYA iksir esigi gectiyse hesabi tukenmis sayar."""
         assert self.switcher is not None
         loot = self.runner.home_resources()
+        self.ctx.telemetry.emit("koy", altin=loot.gold, iksir=loot.elixir, kara=loot.dark,
+                                guven=round(loot.confidence, 2))
         if loot.confidence < self._min_conf or (loot.gold is None and loot.elixir is None):
             logger.debug("köy kaynakları güvenle okunamadı ({}); hesap kontrolü atlandı", loot.as_dict())
             return False
@@ -192,6 +201,8 @@ class FarmBot:
         self.ctx.count("cooldowns")
         logger.warning("soguma {}/{}: oyun kapatiliyor, {:.0f} dk bekleniyor",
                        self._cooldowns, self.max_cooldowns, self.cooldown_s / 60)
+        self.ctx.telemetry.emit("soguma", sira=self._cooldowns, dk=round(self.cooldown_s / 60, 1))
+        self.ctx.telemetry.session_end("soğuma: oyun kapatıldı")
         try:
             self.ctx.device.stop_app()
         except DeviceError as exc:
@@ -226,6 +237,7 @@ class FarmBot:
             try:
                 state = self._step(state)
             except OperatorNeeded as exc:
+                self.ctx.telemetry.emit("hata", durum=state.value, mesaj=str(exc), gecici=exc.retryable)
                 if exc.retryable:
                     logger.warning("gecici takilma: {}", exc)
                     state = self._escalate(str(exc))
@@ -247,10 +259,12 @@ class FarmBot:
                 self._errors += 1
                 self.result.errors += 1
                 self.ctx.count("errors")
+                self.ctx.telemetry.emit("hata", durum=state.value, mesaj=str(exc))
                 logger.warning("{} durumunda hata ({}/{}): {}", state.value, self._errors, self.max_consecutive_errors, exc)
                 if self._errors >= self.max_consecutive_errors:
                     state = self._escalate(f"art arda {self._errors} hata: {exc}")
                 else:
                     state = FarmState.RECOVER
         self.result.history.append(FarmState.STOP)
+        self.ctx.telemetry.session_end(self.result.stop_reason or "bot durdu")
         return self.result

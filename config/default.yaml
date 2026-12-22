@@ -108,3 +108,9 @@ accounts:
   switch_at: 20000000            # koyde altin VEYA iksir >= 20M ise siradaki hesaba gec
   switch_on_storage_full: true   # depolar dolu (calinan ganimet eklenmiyor) da hesap degistirir
   store: hesaplar
+
+telemetry:
+  # Hesap verileri: her hesap icin klasor (hesap_verileri/hesapN/): olay kaydi (oturumlar, her dokunus, birlik
+  # dagilimi, sureler, saldirilar) ve grafikli rapor.html. Klasor git'e girmez. Rapor: cocganimetbotu report
+  enabled: true
+  dir: hesap_verileri

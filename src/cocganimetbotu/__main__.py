@@ -539,8 +539,12 @@ def farm(
     reader = DigitReader.load(PROJECT_ROOT / "assets" / "digits")
     stop = threading.Event()
     t0 = time.monotonic()
+    from cocganimetbotu.telemetry import Telemetry
+
+    telemetry = Telemetry(cfg.resolve(cfg.telemetry.dir)) if cfg.telemetry.enabled else Telemetry.disabled()
     with _device() as dev:
         ctx = BotContext.from_config(cfg, dev)
+        ctx.telemetry = telemetry
         bot = FarmBot(ctx, reader, cfg.attack, max_attacks=attacks or None, max_seconds=hours * 3600 or None,
                       stop_event=stop, accounts=cfg.accounts, accounts_store=cfg.resolve(acc.store),
                       rescan_accounts=bool(rescan), current_account=active)
@@ -550,6 +554,8 @@ def farm(
             stop.set()
             result = bot.result
             result.stop_reason = "Ctrl+C"
+        finally:
+            telemetry.close(bot.result.stop_reason or "bot durdu")
     elapsed = time.monotonic() - t0
     console.summary(result, ctx.stats, elapsed)
     st = result.stats
@@ -558,6 +564,33 @@ def farm(
          result.errors, console.duration(elapsed))
     if bot.switcher is not None and bot.switcher.rotation.exhausted:
         note("hesap durumu: {}", bot.switcher.rotation.summary())
+    if telemetry.enabled and telemetry.touched:
+        _write_reports(telemetry.root, telemetry.touched)
+
+
+def _write_reports(root: Path, accounts=None) -> None:
+    from cocganimetbotu.telemetry_report import build
+
+    try:
+        written = build(root, accounts)
+    except Exception as exc:     # rapor yazilamamasi kosuyu bozmasin
+        typer.echo(f"hesap raporu yazılamadı: {exc}", err=True)
+        return
+    if written:
+        typer.echo(f"hesap verileri: {root / 'index.html'} ({len(written) - 1} hesap raporu güncellendi)")
+
+
+@app.command()
+def report(
+    account: Optional[str] = typer.Argument(None, help="Yalnızca bu hesabın raporu (ör. hesap3); boş: hepsi."),
+) -> None:
+    """Hesap verilerinden raporları yeniden yazar: hesap_verileri/<hesap>/rapor.html ve index.html."""
+    cfg = _cfg()
+    root = cfg.resolve(cfg.telemetry.dir)
+    if not root.exists():
+        typer.echo(f"{root} yok: önce bot çalışmalı (farm).")
+        raise typer.Exit(1)
+    _write_reports(root, [account] if account else None)
 
 
 def main() -> None:

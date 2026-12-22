@@ -20,3 +20,5 @@ notlar/*
 hesaplar/
 # hesap adi sablonlari asla depoya girmesin (hesaplar calisirken bulunur)
 assets/templates/*/account.*.png
+# kisisel bilgi: hesap basina davranis kaydi ve raporlar (cocganimetbotu farm/report yazar)
+hesap_verileri/
