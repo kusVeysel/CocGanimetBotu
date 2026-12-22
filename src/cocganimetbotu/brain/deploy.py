@@ -231,6 +231,7 @@ class GoblinDeployer:
         card_spread_px: float = 10.0,
         tap_card: Callable[[NPoint], None] | None = None,
         tap_hero: Callable[[NPoint], None] | None = None,
+        tap_card_named: Callable[[NPoint, Card], None] | None = None,
         snap: Callable[[str, np.ndarray], None] | None = None,
         rng: random.Random | None = None,
         clock: Callable[[], float] = time.monotonic,
@@ -254,6 +255,7 @@ class GoblinDeployer:
         self.tap = tap
         self.tap_card = tap_card or tap   # birlik cubugundaki karta dokunus (konum kaymasi burada eklenir)
         self.tap_hero = tap_hero or tap   # kahramani sahaya birakma dokunusu
+        self.tap_card_named = tap_card_named   # verilirse karta dokunus bununla: (nokta, kart) -> hesap verileri
         self.card_spread_px = card_spread_px
         self.grab = grab          # grab(after_ts) -> bu andan sonra uretilmis kare
         self.reader = reader
@@ -293,7 +295,11 @@ class GoblinDeployer:
     def _press_card(self, card: Card) -> None:
         """Karta, ortasinin +-card_spread_px cevresinde rastgele bir noktadan dokunur."""
         r = self.card_spread_px
-        self.tap_card(((card.x + self.rng.uniform(-r, r)) / REF[0], (card.y + self.rng.uniform(-r, r)) / REF[1]))
+        p = ((card.x + self.rng.uniform(-r, r)) / REF[0], (card.y + self.rng.uniform(-r, r)) / REF[1])
+        if self.tap_card_named is not None:
+            self.tap_card_named(p, card)
+        else:
+            self.tap_card(p)
 
     def _select_slot(self, max_wait_s: float = 1.2) -> np.ndarray:
         """Karti secer ve kalkma animasyonu bitene kadar bekler.

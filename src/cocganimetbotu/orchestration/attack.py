@@ -142,6 +142,8 @@ class AttackRunner:
             tap=lambda p: ctx.tap_field(p, jitter=0.002, press_ms=press(), label="goblin"),
             tap_card=lambda p: ctx.tap_field(p, jitter=0.0, press_ms=press(), label="kart"),
             tap_hero=lambda p: ctx.tap_field(p, jitter=0.002, press_ms=press(), label="kahraman"),
+            tap_card_named=lambda p, card: ctx.tap_field(p, jitter=0.0, press_ms=press(), label="kart",
+                                                         center=card.center, template=card.name),
             tap_gap_s=cfg.deploy_tap_gap_s,
             settle_s=cfg.deploy_group_s,
             chunk=cfg.deploy_chunk,

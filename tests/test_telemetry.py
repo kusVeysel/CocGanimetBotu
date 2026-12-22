@@ -1,7 +1,5 @@
 """Hesap verileri: hesap basina olay kaydi ve rapor."""
 
-import json
-
 from cocganimetbotu.telemetry import UNKNOWN_ACCOUNT, Telemetry, account_dir_name, load_events
 from cocganimetbotu.telemetry_report import build, summarize
 
@@ -78,7 +76,8 @@ def test_summary_and_report(tmp_path):
     tel.set_account("hesap1")
     tel.session_start("açılış")
     tel.emit("ekran", ad="home")
-    tel.emit("dokunus", tur="dugme", ad="home.attack_button", x=60.0, y=650.0)
+    tel.emit("dokunus", tur="dugme", ad="home.attack_button", x=60.0, y=650.0, cx=68.0, cy=655.0,
+             sablon="home.attack_button")
     clock.t += 2
     tel.emit("ekran", ad="attack_menu")
     _attack(tel, clock, 500_000, {"sag ust": 30, "sol alt": 30})
@@ -103,7 +102,11 @@ def test_summary_and_report(tmp_path):
     assert tmp_path / "hesap1" / "rapor.html" in written and (tmp_path / "index.html").exists()
     page = (tmp_path / "hesap1" / "rapor.html").read_text(encoding="utf-8")
     assert "<svg" in page and "Kenarlara göre goblin dokunuşu" in page and "royal champion" in page
-    assert json.loads((tmp_path / "hesap1" / "ozet.json").read_text(encoding="utf-8"))["saldiri"] == 2
+    # goblin piksel haritasi, haftalik ganimet, dugme sablonu ustunde dokunuslar (gomulu PNG)
+    assert "Goblinlerin bırakıldığı pikseller" in page and "Kazanılan ganimet (günlük)" in page
+    assert "Düğmeler (şablonun üstünde)" in page and page.count("data:image/png;base64,") >= 2
+    assert "Haftalara göre toplam" in page
+    assert not list(tmp_path.rglob("*.json"))
 
 
 def test_report_with_no_events_still_renders(tmp_path):

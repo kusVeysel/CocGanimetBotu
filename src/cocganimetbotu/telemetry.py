@@ -8,8 +8,7 @@ hesap degisimleri, hatalar ve sogumalar.
     hesap_verileri/
         hesap1/
             olaylar/2026-12-23.jsonl    her satir bir olay: {"t": unix zamani, "k": tur, ...}
-            rapor.html                  grafikli ozet (cocganimetbotu report ya da kosu sonunda)
-            ozet.json                   raporun sayilari
+            rapor.html                  grafikli rapor (cocganimetbotu report ya da kosu sonunda)
         hesap2/ ...
         index.html                      hesaplarin karsilastirmasi
 

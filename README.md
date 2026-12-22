@@ -945,8 +945,7 @@ hesap_verileri/
 ├── index.html                 hesapların karşılaştırması (saldırı, aktif süre, ganimet)
 ├── hesap1/
 │   ├── olaylar/2026-12-23.jsonl   her satır bir olay (aşağıda)
-│   ├── rapor.html                 grafikli rapor
-│   └── ozet.json                  raporun sayıları
+│   └── rapor.html                 grafikli rapor
 └── hesap2/ ...
 ```
 
@@ -961,12 +960,23 @@ hesap_verileri/
 | `hesap_tukendi`, `hesap_degisimi` | 20M / depo dolu / altın bitti; geçiş | neden, kaynaklar; eski → yeni hesap, süre |
 | `hata`, `soguma`, `akis_koptu`, `oyun_acildi` | Sorunlar | mesaj |
 
-Rapor (`rapor.html`, tarayıcıda açılır) şunları gösterir: aktif süre, oturumlar ve süreleri, saatlere göre saldırı
-ve dokunuş, saldırı aşamalarının süreleri (en az/medyan/ortalama/en çok/sapma), saldırı başına süre ve arama sayısı,
-saldırı başına ganimet, köydeki kaynakların zamanla değişimi, kenarlara göre goblin dağılımı, kahramanların
-bırakılma oranı, sahaya bırakma noktalarının ve düğme dokunuşlarının ekrandaki yoğunluk haritası, düğmelere göre
-dokunuş sayısı, basılı tutma süreleri, iki dokunuş arası süreler, ekranlarda geçen süre, hesap değişimleri, hatalar.
-Her grafiğin altında sayıların tablosu vardır.
+Rapor (`rapor.html`, tarayıcıda açılır; `index.html` bütün hesapların toplamı) grafiklerle gösterir:
+
+- **Haftalık (son 7 gün):** günlük kazanılan altın+iksir (gruplu sütun) ve kara iksir, oyunun açık kaldığı süre,
+  gün × saat ısı haritası (hangi saatte kaç dakika açık), günlük saldırı, saatte altın+iksir (verim), günlük
+  dokunuş ve hata; haftalara göre toplam tablosu.
+- **Goblin haritası:** oyun ekranı boyutunda (1280×720) dikdörtgen; her goblin dokunuşu kendi pikselinde
+  (koyu = aynı yere çok dokunuş), kahramanların bırakıldığı yerler, haritanın kaba sınırı ve dokunulmayan arayüz
+  bölgeleri. Yanında kenarlara göre dağılım, kahramanların bırakılma oranı, saldırı başına goblin.
+- **Düğmeler ve kartlar şablonun üstünde:** her düğmenin / birlik kartının şablon resmi büyütülür, dokunulan her
+  nokta üstüne işaretlenir (ortası ve ±10 px alan çizili); ortadan ortalama ve en çok kayma.
+- **Kaydırmalar:** ekran üstünde her kaydırmanın başlangıcı ve oku.
+- **Zamanlama:** basılı tutma süreleri, iki goblin / iki düğme dokunuşu arası, saatlere göre dokunuş.
+- **Saldırılar:** aşama süreleri tablosu, saldırı başına süre, iki saldırı arası, arama sayısı, saldırı başına
+  ganimet, köydeki kaynakların değişimi, savaşın bitme nedeni.
+- **Oturumlar, ekranlarda geçen süre, hesap değişimleri, hatalar.**
+
+Her grafiğin altında sayıların tablosu vardır; fare grafiğin üstüne gelince değerler görünür.
 
 - Raporlar koşu bitince (Ctrl+C dahil) koşuda kullanılan hesaplar için yeniden yazılır; istendiğinde
   `cocganimetbotu report` (hepsi) ya da `cocganimetbotu report hesap3`.

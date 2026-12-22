@@ -675,3 +675,17 @@ def test_farm_writes_account_data_per_account(tmp_path):
     assert h1[0] == "oturum_basladi" and "hesap_tukendi" in h1 and "hesap_degisimi" in h1
     assert h1[-1] == "oturum_bitti"
     assert h2[0] == "oturum_basladi" and h2[-1] == "oturum_bitti" and h2.count("koy") == 2
+
+
+def test_button_tap_is_recorded_with_template_center(tmp_path):
+    """Hesap verileri: dugme dokunusu sablonun adi ve ortasiyla yazilir (raporda sablonun ustunde gosterilir)."""
+    from cocganimetbotu.telemetry import Telemetry, load_events
+
+    dev, ctx, sw = make()
+    ctx.telemetry = Telemetry(tmp_path)
+    ctx.telemetry.set_account("hesap1")
+    ctx.tap_anchor("home.profile_button")
+    tap = [e for e in load_events(tmp_path / "hesap1") if e["k"] == "dokunus"][0]
+    assert tap["tur"] == "dugme" and tap["sablon"] == "home.profile_button"
+    assert abs(tap["x"] - tap["cx"]) <= 10.1 and abs(tap["y"] - tap["cy"]) <= 10.1
+    assert abs(tap["cx"] - 68) <= 4 and abs(tap["cy"] - 80) <= 4

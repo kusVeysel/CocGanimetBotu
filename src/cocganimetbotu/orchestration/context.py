@@ -101,9 +101,13 @@ class BotContext:
         w, h = self.device.reference_size
         return (round(p[0] * w, 1), round(p[1] * h, 1))
 
-    def _record_tap(self, kind: str, name: str, p: tuple[float, float], press_ms: float | None = None) -> None:
+    def _record_tap(self, kind: str, name: str, p: tuple[float, float], press_ms: float | None = None,
+                    center: tuple[float, float] | None = None, template: str | None = None) -> None:
+        """Dokunusu hesap verilerine yazar. center: hedefin (sablonun) ortasi, kaymayi gostermek icin; template:
+        dokunulan sablonun adi (raporda dokunuslar sablonun uzerinde gosterilir)."""
         x, y = self._px(p)
-        self.telemetry.emit("dokunus", tur=kind, ad=name, x=x, y=y,
+        cx, cy = self._px(center) if center is not None else (None, None)
+        self.telemetry.emit("dokunus", tur=kind, ad=name, x=x, y=y, cx=cx, cy=cy, sablon=template,
                             ms=round(press_ms, 1) if press_ms is not None else None)
 
     # -- algi -------------------------------------------------------------
@@ -128,10 +132,11 @@ class BotContext:
             return self.device.capture(after=after).image
 
     def tap_field(self, point: tuple[float, float], jitter: float | None = None, press_ms: float | None = None,
-                  label: str = "saha") -> None:
+                  label: str = "saha", center: tuple[float, float] | None = None, template: str | None = None) -> None:
         """Savas alanina dokunma (birlik birakma). Kontrol kanali koptuysa akisi yeniden baslatip bir kez dener.
-        label hesap verilerinde dokunusun turu olur (goblin, kahraman, kart)."""
-        self._record_tap(label, label, point, press_ms)
+        label hesap verilerinde dokunusun turu olur (goblin, kahraman, kart); kartta center/template kartin ortasi
+        ve sablonu."""
+        self._record_tap(label, template or label, point, press_ms, center, template)
         try:
             self.device.tap(point, jitter=jitter, press_ms=press_ms)
         except DeviceDisconnected as exc:
@@ -172,7 +177,7 @@ class BotContext:
         p = self.spread(match.center)
         logger.debug("dokun: {} @ ({:.3f}, {:.3f})", anchor, *p)
         self.count("taps")
-        self._record_tap("dugme", anchor, p)
+        self._record_tap("dugme", anchor, p, center=match.center, template=anchor)
         self.device.tap(p, jitter=0.0)
 
     def tap_point(self, name: str, point: tuple[float, float]) -> None:
@@ -182,7 +187,7 @@ class BotContext:
         p = self.spread(point)
         logger.debug("dokun: {} @ ({:.3f}, {:.3f})", name, *p)
         self.count("taps")
-        self._record_tap("nokta", name, p)
+        self._record_tap("nokta", name, p, center=point)
         self.device.tap(p, jitter=0.0)
 
     def spread(self, point: tuple[float, float]) -> tuple[float, float]:
