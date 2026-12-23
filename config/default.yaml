@@ -71,6 +71,7 @@ bot:
     - popup.close_x
     - popup.close_x_info
     - popup.welcome_ok
+    - popup.star_bonus_claim    # "Yildiz Bonusu alindi!" penceresinde yesil "Al" (2026-12-23 kullanici istegi)
   poll_interval_s: 0.25
   transition_timeout_s: 6.0
   boot_timeout_s: 120

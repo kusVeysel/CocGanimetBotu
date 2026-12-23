@@ -7,6 +7,7 @@ Basamaklar (README §7.3):
   4. LDPlayer reklam penceresi: yalnizca BACK (reklama asla dokunulmaz).
   4b. "Dokun!" odul sandigi: sandiga dokun (birkac kez), cikan odulde "Devam et".
   4c. Odul secme kartlari: basparmakli (onerilen) karta dokun; birden fazla basparmak varsa rastgele biri.
+  4d. "Yildiz Bonusu alindi!": yesil "Al"a dokun (ardindan gelen sandik / odul / "Devam et" 4b ile gecer).
   5. Tanimsiz ekran: oyun on planda degilse baslat; degilse unknown_grace kadar bekle,
      sonra BACK (en fazla max_back_presses), sonra uygulamayi yeniden baslat (en fazla max_app_restarts).
   6. Hala olmadiysa OperatorNeeded.
@@ -41,6 +42,8 @@ MAX_CHOICE_TAPS = 3            # karta dokunulunca secim ekrani kapanmali; kapan
 MAX_CHOICE_LOOKS = 40          # basparmak (canlandirmali) bu kadar karede bulunamazsa vazgec (~15 sn)
 CHOICE_SETTLE_S = (0.8, 1.2)   # ekran acilinca kartlar sirayla gelir: hepsi gorunsun diye once bu kadar beklenir
 CHOICE_NEW_AFTER_S = 5.0       # ekran bu kadar suredir gorulmediyse yeniden acilmis sayilir
+STAR_BONUS_CLAIM = "popup.star_bonus_claim"
+MAX_BONUS_TAPS = 3             # "Al"a dokununca pencere kapanmali; kapanmiyorsa bir terslik var
 
 
 def choice_point(match, ref: tuple[int, int] = (1280, 720)) -> tuple[float, float]:
@@ -126,7 +129,7 @@ class Recovery:
     def recover(self) -> Observation:
         ctx, cfg = self.ctx, self.ctx.cfg
         ctx.count("recoveries")
-        backs = ad_backs = restarts = chest_taps = retry_taps = closes = choice_taps = choice_looks = 0
+        backs = ad_backs = restarts = chest_taps = retry_taps = closes = choice_taps = choice_looks = bonus_taps = 0
         transient_since: float | None = None
         unknown_since: float | None = None
         while True:
@@ -204,6 +207,20 @@ class Recovery:
                 else:
                     choice_looks += 1
                     ctx.wait(0.3)
+                continue
+
+            if s == Screen.STAR_BONUS:
+                # Gunun ilk 5 yildizindan sonra koyde acilir; arkadaki Savas dugmesi gorunse de dokunus pencereye
+                # gider. Yalnizca yesil "Al" (2026-12-23 kullanici istegi); bonus ganimet de alinmis olur.
+                if bonus_taps >= MAX_BONUS_TAPS:
+                    raise OperatorNeeded(f"Yıldız Bonusu penceresinde 'Al'a {bonus_taps} kez dokunuldu ama pencere "
+                                         "kapanmadı", retryable=True)
+                logger.info("Yıldız Bonusu alınıyor ('Al')")
+                ctx.count("star_bonus")
+                ctx.tap_anchor(STAR_BONUS_CLAIM, obs)
+                bonus_taps += 1
+                unknown_since = None
+                ctx.wait(1.5)
                 continue
 
             if s == Screen.REWARD_ITEM:

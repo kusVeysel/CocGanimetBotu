@@ -71,6 +71,9 @@ screens:
   welcome_back:                # hesaba girince "Tekrar hos geldin, Sef!" (X yok, Tamam var)
     all_of: [popup.welcome_title]
     priority: 33
+  star_bonus:                  # gunun ilk 5 yildizindan sonra koyde "Yildiz Bonusu alindi!" + yesil "Al"
+    all_of: [popup.star_bonus_title]   # arkadaki Savas dugmesi gorunur kalir; home'dan once gelmeli
+    priority: 34
   account_list:                # Supercell ID "ID DEGISTIR" listesi (oyunun ustunde tam ekran)
     all_of: [account_list.logo]
     priority: 45

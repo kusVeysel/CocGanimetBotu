@@ -396,3 +396,38 @@ def test_connection_lost_retry_needs_allowlist():
     dev, ctx, _ = make(start="lost", lost={"image": str(LOST)})
     with pytest.raises(TapNotAllowed):
         Recovery(ctx).recover()
+
+
+STAR = F / "star_bonus/star_bonus_composite.jpg"
+# "Yildiz Bonusu alindi!" penceresi koy ustunde (arkadaki Savas dugmesi gorunur). Sahte ekran: gercek koy karesine
+# canli oyundan kesilen baslik ve "Al" dugmesi yapistirilmis. "Al" (normalize):
+CLAIM = [0.425, 0.739, 0.576, 0.836]
+STAR_BOT = BotConfig(tap_allowlist=["home.attack_button", "popup.star_bonus_claim", "reward.chest",
+                                    "reward.continue_button"])
+
+
+def test_star_bonus_claimed_then_chest_and_home():
+    """Pencere koy sanilip Savas'a dokunulmaz; "Al"a basilir, ardindan sandik ve "Devam et" ile koye donulur."""
+    dev, ctx, _ = make(
+        start="star", bot=STAR_BOT,
+        star={"image": str(STAR), "on_tap": [{"rect": CLAIM, "goto": "chest"}]},
+        chest={"image": str(IMAGES["chest"]), "on_tap": [{"rect": CHEST, "goto": "item"}]},
+        item={"image": str(IMAGES["item"]), "on_tap": [{"rect": CONTINUE, "goto": "home"}]},
+    )
+    assert ctx.observe().screen == Screen.STAR_BONUS
+    assert Navigator(ctx).goto(Screen.ATTACK_MENU).screen == Screen.ATTACK_MENU
+    assert [a.screen for a in dev.actions_of("tap")] == ["star", "chest", "item", "home"]
+    assert ctx.stats["star_bonus"] == 1
+
+
+def test_star_bonus_that_never_closes_goes_to_cooldown():
+    dev, ctx, _ = make(start="star", bot=STAR_BOT, star={"image": str(STAR)})
+    with pytest.raises(OperatorNeeded, match="Yıldız Bonusu") as exc:
+        Recovery(ctx).recover()
+    assert exc.value.retryable and len(dev.actions_of("tap")) == 3
+
+
+def test_star_bonus_claim_needs_allowlist():
+    dev, ctx, _ = make(start="star", star={"image": str(STAR)})
+    with pytest.raises(TapNotAllowed):
+        Recovery(ctx).recover()

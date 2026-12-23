@@ -596,6 +596,7 @@ home ─Savaş─▶ attack_menu ─Eşleşme Bul─▶ army_attack ─Saldır!�
 | 8 | `surrender_confirm` | "Teslim olalım mı?" | **Tamam** |
 | 9 | `battle_result` | "Kazancın" (3 kare aynı okununca karar; en fazla 6 kare) | **Eve Dön** |
 | 10 | `reward_chest` / `reward_item` / `reward_choice` | (bazen) ödül sandığı ya da ödül seçme kartları | **Dokun!** / **Devam et** / başparmaklı kart |
+| 10b | `star_bonus` | (günde bir kez, ilk 5 yıldızdan sonra) "Yıldız Bonusu alındı!" | **Al**, sonra sandık ve **Devam et** |
 | 11 | `home` | Köydeki kaynaklar (sonra): gerçekten ne eklendi | Kazancı terminale yazar (✔ satırı), başa döner |
 
 Bot her dokunuştan sonra beklenen ekranın **gerçekten açıldığını görür**. Görmezse aynı adımı en fazla 3 kez dener,
@@ -672,7 +673,12 @@ sanmamak için bot, arama bulutlarını ya da art arda 3 farklı kareyi bekler.
    - Kartlar sırayla açılır: ekran görüldükten sonra 0,8–1,2 sn beklenir, sonra bütün başparmaklar aranır.
    - Başparmak büyüyüp küçülerek oynar; bu yüzden %88–%112 arası 9 boyutta aranır.
    - 3 dokunuşta ekran kapanmazsa ya da başparmak ~15 sn bulunamazsa bot soğumaya geçer (savaşta ise ekranın
-     süresinin dolmasını bekler). TEKRAR DENE kurtarma başına yalnızca bir kez denenir;
+     süresinin dolmasını bekler).
+   - "Yıldız Bonusu alındı!" (günün ilk 5 yıldızından sonra köyde açılır): başlığından tanınır, yeşil **Al**'a
+     dokunulur; ardından gelen sandık ve "Devam et" yukarıdaki gibi geçer. Pencere köyün ortasında durur, soldaki
+     Savaş düğmesi arkada görünür kalır: bu yüzden ekran köyden önce gelir (öncelik 34), yoksa Savaş'a boşuna
+     dokunulur. 3 dokunuşta kapanmazsa soğuma.
+   - TEKRAR DENE kurtarma başına yalnızca bir kez denenir;
    düzelmezse bot durmaz, `COOLDOWN`'a geçer (oyunu kapatır, 10 dk bekler, yeniden dener).
 6. Tanımsız ekran:
    - oyun ön planda değilse başlat;
@@ -873,7 +879,7 @@ girişimi `TapNotAllowed` hatasıyla botu durdurur.
 | Menüler | Savaş (`home.attack_button`), Orduyu Düzenle (`attack.army_button`), X (`common.close_x`) |
 | Arama | Eşleşme Bul (`attack.find_match`), Saldır! (`army.start_attack_button`), İleri (`scout.next_button`, 1.700 altın) |
 | Savaş | Savaşı Bitir (`battle.end_button`), Teslim Ol (`battle.surrender_button`), Tamam (`dialog.ok_button`), Eve Dön (`result.return_home`) |
-| Ödül | Sandık "Dokun!" (`reward.chest`), "Devam et" (`reward.continue_button`), ödül seçiminde başparmaklı kart (`reward.recommended`) |
+| Ödül | Sandık "Dokun!" (`reward.chest`), "Devam et" (`reward.continue_button`), ödül seçiminde başparmaklı kart (`reward.recommended`), "Yıldız Bonusu alındı!" penceresinde **Al** (`popup.star_bonus_claim`) |
 | Bağlantı | "Bağlantı koptu" penceresinde TEKRAR DENE (`dialog.retry_button`, kurtarma başına bir kez) |
 | Hesap değiştirme | Profil (`home.profile_button_a/_b/_c`: bilinen her köy görünümünün kendi şablonu, seviye yıldızı ve bildirim rozetinin çıktığı köşe maskeli; hiçbiri tutmazsa yalnızca çerçeveye bakan `home.profile_button`), Ayarlar sekmesi (`profile.settings_tab`, yazısıyla), değiştir (`settings.switch_button`), listeyi kaydırma (`account_list.scroll`, liste bölgesinde her seferinde rastgele hat ve süre), hesap satırı (`account.*`, yalnızca bot'un listede bulduğu hesaplar) |
 | Pencere kapatma | Kırmızı X (`popup.close_x`, `popup.close_x_info`, `profile.close_x`), liste X'i (`account_list.close_x`), "Tekrar hoş geldin" Tamam (`popup.welcome_ok`) |

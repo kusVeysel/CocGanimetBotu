@@ -31,6 +31,7 @@ class Screen(StrEnum):
     SETTINGS = "settings"                # profil penceresinin Ayarlar sekmesi: Supercell ID + degistir dugmesi
     ACCOUNT_LIST = "account_list"        # Supercell ID "ID DEGISTIR" listesi
     WELCOME_BACK = "welcome_back"        # hesaba girince: "Tekrar hos geldin, Sef!" + Tamam
+    STAR_BONUS = "star_bonus"            # gunun ilk 5 yildizindan sonra: "Yildiz Bonusu alindi!" + yesil "Al"
     POPUP = "popup"                      # koyun ustunde kirmizi X'li herhangi bir pencere (etkinlik, bina bilgisi ...)
     # Oyun disi ekranlar (Google Play / LDPlayer)
     PLAY_UPDATE = "play_update"
